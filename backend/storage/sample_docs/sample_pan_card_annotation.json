@@ -1,0 +1,94 @@
+{
+  "doc_id": "sample_pan_card",
+  "image_path": "./storage/sample_docs\\sample_pan_card.png",
+  "annotation_path": "./storage/sample_docs\\sample_pan_card_annotation.json",
+  "doc_type": "PAN_TAX_CARD",
+  "width": 750,
+  "height": 480,
+  "pii_items": [
+    {
+      "category": "face",
+      "text": "[PHOTO]",
+      "bbox": {
+        "x": 60,
+        "y": 110,
+        "width": 140,
+        "height": 170
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "David D'Souza",
+      "bbox": {
+        "x": 360,
+        "y": 115,
+        "width": 160,
+        "height": 18
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Vikram D'Souza",
+      "bbox": {
+        "x": 360,
+        "y": 155,
+        "width": 160,
+        "height": 18
+      }
+    },
+    {
+      "category": "personal_data",
+      "text": "24/03/1995",
+      "bbox": {
+        "x": 360,
+        "y": 195,
+        "width": 100,
+        "height": 18
+      }
+    },
+    {
+      "category": "pan_number",
+      "text": "ABCDE3303B",
+      "bbox": {
+        "x": 360,
+        "y": 245,
+        "width": 120,
+        "height": 22
+      }
+    },
+    {
+      "category": "signature",
+      "text": "SIGNATURE",
+      "bbox": {
+        "x": 60,
+        "y": 310,
+        "width": 140,
+        "height": 60
+      }
+    }
+  ],
+  "non_pii_items": [
+    {
+      "category": "header",
+      "text": "INCOME TAX DEPARTMENT \u2022 GOVT OF INDIA",
+      "bbox": {
+        "x": 220,
+        "y": 45,
+        "width": 320,
+        "height": 18
+      }
+    },
+    {
+      "category": "header",
+      "text": "PERMANENT ACCOUNT NUMBER CARD",
+      "bbox": {
+        "x": 250,
+        "y": 70,
+        "width": 260,
+        "height": 16
+      }
+    }
+  ],
+  "total_pii": 6,
+  "total_non_pii": 2
+}

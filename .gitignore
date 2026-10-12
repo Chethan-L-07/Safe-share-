@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.env
+.venv/
+env/
+venv/
+*.sqlite3
+*.db
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Storage Artifacts (keep structure, ignore uploaded files)
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/protected/*
+!storage/protected/.gitkeep
+storage/evidence/*
+!storage/evidence/.gitkeep
+storage/reports/*
+!storage/reports/.gitkeep
+
+# Models & Weights
+models/**/*.pt
+models/**/*.bin
+models/**/*.onnx
+
+# OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

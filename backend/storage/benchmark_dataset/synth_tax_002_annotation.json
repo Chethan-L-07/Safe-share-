@@ -1,0 +1,94 @@
+{
+  "doc_id": "synth_tax_002",
+  "image_path": "./storage/benchmark_dataset\\synth_tax_002.png",
+  "annotation_path": "./storage/benchmark_dataset\\synth_tax_002_annotation.json",
+  "doc_type": "PAN_TAX_CARD",
+  "width": 750,
+  "height": 480,
+  "pii_items": [
+    {
+      "category": "face",
+      "text": "[PHOTO]",
+      "bbox": {
+        "x": 60,
+        "y": 110,
+        "width": 140,
+        "height": 170
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Priya Reddy",
+      "bbox": {
+        "x": 360,
+        "y": 115,
+        "width": 160,
+        "height": 18
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Aditya Reddy",
+      "bbox": {
+        "x": 360,
+        "y": 155,
+        "width": 160,
+        "height": 18
+      }
+    },
+    {
+      "category": "personal_data",
+      "text": "07/06/1981",
+      "bbox": {
+        "x": 360,
+        "y": 195,
+        "width": 100,
+        "height": 18
+      }
+    },
+    {
+      "category": "pan_number",
+      "text": "ABCDE1384N",
+      "bbox": {
+        "x": 360,
+        "y": 245,
+        "width": 120,
+        "height": 22
+      }
+    },
+    {
+      "category": "signature",
+      "text": "SIGNATURE",
+      "bbox": {
+        "x": 60,
+        "y": 310,
+        "width": 140,
+        "height": 60
+      }
+    }
+  ],
+  "non_pii_items": [
+    {
+      "category": "header",
+      "text": "INCOME TAX DEPARTMENT \u2022 GOVT OF INDIA",
+      "bbox": {
+        "x": 220,
+        "y": 45,
+        "width": 320,
+        "height": 18
+      }
+    },
+    {
+      "category": "header",
+      "text": "PERMANENT ACCOUNT NUMBER CARD",
+      "bbox": {
+        "x": 250,
+        "y": 70,
+        "width": 260,
+        "height": 16
+      }
+    }
+  ],
+  "total_pii": 6,
+  "total_non_pii": 2
+}

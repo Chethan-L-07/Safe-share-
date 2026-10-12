@@ -1,0 +1,204 @@
+{
+  "doc_id": "sample_national_id",
+  "image_path": "./storage/sample_docs\\sample_national_id.png",
+  "annotation_path": "./storage/sample_docs\\sample_national_id_annotation.json",
+  "doc_type": "NATIONAL_ID",
+  "width": 800,
+  "height": 520,
+  "pii_items": [
+    {
+      "category": "face",
+      "text": "[PHOTO]",
+      "bbox": {
+        "x": 70,
+        "y": 130,
+        "width": 160,
+        "height": 190
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Alex Sharma",
+      "bbox": {
+        "x": 380,
+        "y": 130,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "aadhaar_number",
+      "text": "5429 9518 3053",
+      "bbox": {
+        "x": 380,
+        "y": 166,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "pan_number",
+      "text": "ABCDE3637D",
+      "bbox": {
+        "x": 380,
+        "y": 202,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "phone_number",
+      "text": "+91 92166 88825",
+      "bbox": {
+        "x": 380,
+        "y": 238,
+        "width": 83,
+        "height": 16
+      }
+    },
+    {
+      "category": "email_address",
+      "text": "alex.sharma@samplemail.org",
+      "bbox": {
+        "x": 380,
+        "y": 274,
+        "width": 135,
+        "height": 16
+      }
+    },
+    {
+      "category": "vehicle_plate",
+      "text": "KA-01-AB-6304",
+      "bbox": {
+        "x": 380,
+        "y": 310,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "address_location",
+      "text": "No. 90, MG Road, Kolkata",
+      "bbox": {
+        "x": 380,
+        "y": 346,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "qr_barcode",
+      "text": "QR_ENCODED_DATA",
+      "bbox": {
+        "x": 630,
+        "y": 130,
+        "width": 100,
+        "height": 100
+      }
+    }
+  ],
+  "non_pii_items": [
+    {
+      "category": "header",
+      "text": "NATIONAL CITIZEN IDENTIFICATION CARD",
+      "bbox": {
+        "x": 60,
+        "y": 45,
+        "width": 260,
+        "height": 18
+      }
+    },
+    {
+      "category": "header",
+      "text": "GOVERNMENT OF SAMPLE JURISDICTION \u2022 OFFICIAL RECORD",
+      "bbox": {
+        "x": 60,
+        "y": 70,
+        "width": 320,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Full Name:",
+      "bbox": {
+        "x": 260,
+        "y": 130,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "National ID:",
+      "bbox": {
+        "x": 260,
+        "y": 166,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Income Tax ID:",
+      "bbox": {
+        "x": 260,
+        "y": 202,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Contact Mobile:",
+      "bbox": {
+        "x": 260,
+        "y": 238,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Personal Email:",
+      "bbox": {
+        "x": 260,
+        "y": 274,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Vehicle Reg:",
+      "bbox": {
+        "x": 260,
+        "y": 310,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Residential:",
+      "bbox": {
+        "x": 260,
+        "y": 346,
+        "width": 110,
+        "height": 16
+      }
+    },
+    {
+      "category": "disclaimer",
+      "text": "Official identification credential issued under statutory digital privacy protocol. Unauthorized duplication prohibited.",
+      "bbox": {
+        "x": 60,
+        "y": 465,
+        "width": 600,
+        "height": 16
+      }
+    }
+  ],
+  "total_pii": 9,
+  "total_non_pii": 10
+}

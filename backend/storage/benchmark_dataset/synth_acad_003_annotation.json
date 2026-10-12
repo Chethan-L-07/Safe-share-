@@ -1,0 +1,144 @@
+{
+  "doc_id": "synth_acad_003",
+  "image_path": "./storage/benchmark_dataset\\synth_acad_003.png",
+  "annotation_path": "./storage/benchmark_dataset\\synth_acad_003_annotation.json",
+  "doc_type": "ACADEMIC_ADMISSION",
+  "width": 800,
+  "height": 580,
+  "pii_items": [
+    {
+      "category": "personal_name",
+      "text": "David Verma",
+      "bbox": {
+        "x": 300,
+        "y": 110,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "identity_number",
+      "text": "1BY24AI71",
+      "bbox": {
+        "x": 300,
+        "y": 155,
+        "width": 80,
+        "height": 16
+      }
+    },
+    {
+      "category": "phone_number",
+      "text": "+91 72805 29919",
+      "bbox": {
+        "x": 300,
+        "y": 200,
+        "width": 83,
+        "height": 16
+      }
+    },
+    {
+      "category": "email_address",
+      "text": "david.verma@bmsit.in",
+      "bbox": {
+        "x": 300,
+        "y": 245,
+        "width": 103,
+        "height": 16
+      }
+    },
+    {
+      "category": "address_location",
+      "text": "45, Green Glen Layout, New Delhi",
+      "bbox": {
+        "x": 300,
+        "y": 290,
+        "width": 158,
+        "height": 16
+      }
+    }
+  ],
+  "non_pii_items": [
+    {
+      "category": "header",
+      "text": "DEPARTMENT OF ARTIFICIAL INTELLIGENCE & MACHINE LEARNING",
+      "bbox": {
+        "x": 150,
+        "y": 40,
+        "width": 450,
+        "height": 18
+      }
+    },
+    {
+      "category": "header",
+      "text": "BMS INSTITUTE OF TECHNOLOGY AND MANAGEMENT \u2022 ENROLLMENT",
+      "bbox": {
+        "x": 170,
+        "y": 65,
+        "width": 430,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Candidate Full Name:",
+      "bbox": {
+        "x": 60,
+        "y": 110,
+        "width": 220,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "University Seat Number (USN):",
+      "bbox": {
+        "x": 60,
+        "y": 155,
+        "width": 220,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Registered Mobile Number:",
+      "bbox": {
+        "x": 60,
+        "y": 200,
+        "width": 220,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Institutional Email Address:",
+      "bbox": {
+        "x": 60,
+        "y": 245,
+        "width": 220,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Local Guardian Address:",
+      "bbox": {
+        "x": 60,
+        "y": 290,
+        "width": 220,
+        "height": 16
+      }
+    },
+    {
+      "category": "notice",
+      "text": "All personal credentials submitted are protected under institutional privacy policy and DPDP Act.",
+      "bbox": {
+        "x": 60,
+        "y": 500,
+        "width": 550,
+        "height": 16
+      }
+    }
+  ],
+  "total_pii": 5,
+  "total_non_pii": 8
+}

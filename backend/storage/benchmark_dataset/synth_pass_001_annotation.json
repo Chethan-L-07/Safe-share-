@@ -1,0 +1,204 @@
+{
+  "doc_id": "synth_pass_001",
+  "image_path": "./storage/benchmark_dataset\\synth_pass_001.png",
+  "annotation_path": "./storage/benchmark_dataset\\synth_pass_001_annotation.json",
+  "doc_type": "BUS_PASS_APPLICATION",
+  "width": 800,
+  "height": 640,
+  "pii_items": [
+    {
+      "category": "face",
+      "text": "[PHOTO]",
+      "bbox": {
+        "x": 610,
+        "y": 85,
+        "width": 130,
+        "height": 155
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Priya Reddy",
+      "bbox": {
+        "x": 270,
+        "y": 100,
+        "width": 70,
+        "height": 16
+      }
+    },
+    {
+      "category": "identity_number",
+      "text": "794962760",
+      "bbox": {
+        "x": 270,
+        "y": 142,
+        "width": 70,
+        "height": 16
+      }
+    },
+    {
+      "category": "personal_data",
+      "text": "10/09/2004",
+      "bbox": {
+        "x": 270,
+        "y": 184,
+        "width": 70,
+        "height": 16
+      }
+    },
+    {
+      "category": "phone_number",
+      "text": "+91 61188 60265",
+      "bbox": {
+        "x": 270,
+        "y": 226,
+        "width": 83,
+        "height": 16
+      }
+    },
+    {
+      "category": "identity_number",
+      "text": "1BY24AI56",
+      "bbox": {
+        "x": 270,
+        "y": 268,
+        "width": 70,
+        "height": 16
+      }
+    },
+    {
+      "category": "address_location",
+      "text": "70, Indiranagar 100ft Rd, Mumbai",
+      "bbox": {
+        "x": 270,
+        "y": 310,
+        "width": 154,
+        "height": 16
+      }
+    },
+    {
+      "category": "personal_name",
+      "text": "Mr. Michael Reddy",
+      "bbox": {
+        "x": 270,
+        "y": 352,
+        "width": 87,
+        "height": 16
+      }
+    },
+    {
+      "category": "signature",
+      "text": "SIGNATURE",
+      "bbox": {
+        "x": 100,
+        "y": 510,
+        "width": 180,
+        "height": 45
+      }
+    }
+  ],
+  "non_pii_items": [
+    {
+      "category": "header",
+      "text": "BANGALORE METROPOLITAN TRANSPORT CORPORATION",
+      "bbox": {
+        "x": 180,
+        "y": 35,
+        "width": 380,
+        "height": 18
+      }
+    },
+    {
+      "category": "header",
+      "text": "STUDENTS CONCESSION BUS PASS APPLICATION FORM (2026-27)",
+      "bbox": {
+        "x": 190,
+        "y": 58,
+        "width": 400,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Student Full Name:",
+      "bbox": {
+        "x": 60,
+        "y": 100,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "SATS Unique Number:",
+      "bbox": {
+        "x": 60,
+        "y": 142,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Date of Birth (DD/MM/YYYY):",
+      "bbox": {
+        "x": 60,
+        "y": 184,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Contact Phone Number:",
+      "bbox": {
+        "x": 60,
+        "y": 226,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Institutional USN / Reg:",
+      "bbox": {
+        "x": 60,
+        "y": 268,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Permanent Residence Address:",
+      "bbox": {
+        "x": 60,
+        "y": 310,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "label",
+      "text": "Guardian / Father Name:",
+      "bbox": {
+        "x": 60,
+        "y": 352,
+        "width": 180,
+        "height": 16
+      }
+    },
+    {
+      "category": "seal_label",
+      "text": "Principal Seal",
+      "bbox": {
+        "x": 500,
+        "y": 540,
+        "width": 180,
+        "height": 20
+      }
+    }
+  ],
+  "total_pii": 9,
+  "total_non_pii": 10
+}

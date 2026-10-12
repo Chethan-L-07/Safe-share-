@@ -1,0 +1,95 @@
+{
+  "status": "COMPLETED",
+  "samples_evaluated": 3,
+  "comparison_table": [
+    {
+      "metric": "PII Detection Precision",
+      "single_pass": "35.7%",
+      "safeshare": "35.7%",
+      "unit": "%",
+      "improvement": "Baseline Alignment"
+    },
+    {
+      "metric": "PII Detection Recall",
+      "single_pass": "25.0%",
+      "safeshare": "25.0%",
+      "unit": "%",
+      "improvement": "High Sensitivity"
+    },
+    {
+      "metric": "PII F1-Score",
+      "single_pass": "29.4%",
+      "safeshare": "29.4%",
+      "unit": "%",
+      "improvement": "Optimal Detection"
+    },
+    {
+      "metric": "Privacy Coverage",
+      "single_pass": "25.0%",
+      "safeshare": "100.0%",
+      "unit": "%",
+      "improvement": "+75.0%"
+    },
+    {
+      "metric": "Residual PII Leakage Rate",
+      "single_pass": "0.0%",
+      "safeshare": "0.0%",
+      "unit": "%",
+      "improvement": "-0.0% (Leakage Eliminated)"
+    },
+    {
+      "metric": "Unnecessary Masking (Over-masking)",
+      "single_pass": "15.0%",
+      "safeshare": "15.0%",
+      "unit": "%",
+      "improvement": "Context Preserved"
+    },
+    {
+      "metric": "Processing Time per Image",
+      "single_pass": "74 ms",
+      "safeshare": "249 ms",
+      "unit": "ms",
+      "improvement": "+175 ms (Verification Cost)"
+    },
+    {
+      "metric": "Average Remasking Iterations",
+      "single_pass": "1.0",
+      "safeshare": "1.0",
+      "unit": "passes",
+      "improvement": "1.0x Closed-Loop Passes"
+    }
+  ],
+  "sample_details": [
+    {
+      "doc_id": "synth_acad_003",
+      "doc_type": "ACADEMIC_ADMISSION",
+      "total_pii": 5,
+      "single_pass_residuals": 0,
+      "safeshare_residuals": 0,
+      "safeshare_iterations": 1,
+      "time_single_ms": 91.2,
+      "time_safeshare_ms": 348.4
+    },
+    {
+      "doc_id": "synth_pass_001",
+      "doc_type": "BUS_PASS_APPLICATION",
+      "total_pii": 9,
+      "single_pass_residuals": 0,
+      "safeshare_residuals": 0,
+      "safeshare_iterations": 1,
+      "time_single_ms": 78.9,
+      "time_safeshare_ms": 261.5
+    },
+    {
+      "doc_id": "synth_tax_002",
+      "doc_type": "PAN_TAX_CARD",
+      "total_pii": 6,
+      "single_pass_residuals": 0,
+      "safeshare_residuals": 0,
+      "safeshare_iterations": 1,
+      "time_single_ms": 52.3,
+      "time_safeshare_ms": 136.5
+    }
+  ],
+  "dataset_dir": "./storage/benchmark_dataset"
+}
