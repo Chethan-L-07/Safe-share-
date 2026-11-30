@@ -10,7 +10,6 @@ import { RemovalRequestModal } from './components/RemovalRequestModal';
 import { FinalResultsView } from './components/FinalResultsView';
 import { LegalModal, PolicyModalType } from './components/LegalModal';
 import { CookieBanner } from './components/CookieBanner';
-import { BenchmarkLabView } from './components/BenchmarkLabView';
 import { scansApi } from './services/api';
 import { Scan, Finding, VerificationResult, Exposure, BoundingBox } from './types';
 import {
@@ -18,17 +17,10 @@ import {
   AlertTriangle,
   ArrowRight,
   Loader2,
-  FlaskConical,
   ShieldCheck,
   Lock,
-
   Scale,
-  Zap,
   Globe,
-  FileText,
-  CreditCard,
-  GraduationCap,
-  Bus,
 } from 'lucide-react';
 
 
@@ -44,7 +36,6 @@ export const App: React.FC = () => {
   // Legal Modal & Policy State
   const [activeLegalModal, setActiveLegalModal] = useState<PolicyModalType>(null);
   const [uploadConsentAgreed, setUploadConsentAgreed] = useState(true);
-  const [isBenchmarkOpen, setIsBenchmarkOpen] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [loadingMsg, setLoadingMsg] = useState('');
@@ -67,25 +58,6 @@ export const App: React.FC = () => {
       await triggerAnalysis(uploadRes.scan_id);
     } catch (e: any) {
       setErrorMsg(e.response?.data?.detail || 'Failed to upload image.');
-      setCurrentStep('UPLOAD');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 2. 1-Click Instant Demo Sample Document Loader
-  const handleLoadSample = async (sampleType: string) => {
-    setIsLoading(true);
-    setLoadingMsg(`Synthesizing ground-truth sample (${sampleType.replace('_', ' ')}) document...`);
-    setErrorMsg(null);
-    try {
-      const uploadRes = await scansApi.loadSampleDocument(sampleType);
-      const scanData = await scansApi.getScan(uploadRes.scan_id);
-      setScan(scanData);
-      setCurrentStep('ANALYZE');
-      await triggerAnalysis(uploadRes.scan_id);
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Failed to generate sample document.');
       setCurrentStep('UPLOAD');
     } finally {
       setIsLoading(false);
@@ -226,16 +198,9 @@ export const App: React.FC = () => {
         currentStep={currentStep}
         onReset={scan ? handleReset : undefined}
         onOpenPolicy={(t) => setActiveLegalModal(t)}
-        onOpenBenchmark={() => setIsBenchmarkOpen((prev) => !prev)}
-        isBenchmarkOpen={isBenchmarkOpen}
       />
 
-      {isBenchmarkOpen ? (
-        <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 relative z-10">
-          <BenchmarkLabView onClose={() => setIsBenchmarkOpen(false)} />
-        </main>
-      ) : (
-        <>
+
           <ProgressStepper currentStep={currentStep} />
 
           <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 relative z-10">
@@ -295,61 +260,6 @@ export const App: React.FC = () => {
                       <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto">
                         Securely detect, mask, and redact sensitive personal information from your documents and photographs.
                       </p>
-                    </div>
-
-                    {/* 1-Click Interactive Instant Demo Strip */}
-                    <div className="p-5 rounded-2xl bg-white border border-slate-200 max-w-3xl mx-auto space-y-3 shadow-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-500 flex items-center space-x-1.5">
-                          <Zap className="w-3.5 h-3.5 text-[#169c46]" />
-                          <span>INSTANT 1-CLICK TEST SAMPLES (NO FILE NEEDED)</span>
-                        </span>
-                        <span className="text-[10px] font-mono text-slate-400">
-                          Synthetic &bull; Non-Production Data
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleLoadSample('aadhaar')}
-                          className="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-[#1DB954] text-left transition group shadow-sm"
-                        >
-                          <CreditCard className="w-4 h-4 text-[#169c46] mb-1.5 group-hover:scale-110 transition" />
-                          <span className="font-bold text-xs text-slate-900 block">National ID</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">Aadhaar Card</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleLoadSample('bus_pass')}
-                          className="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-[#1DB954] text-left transition group shadow-sm"
-                        >
-                          <Bus className="w-4 h-4 text-[#169c46] mb-1.5 group-hover:scale-110 transition" />
-                          <span className="font-bold text-xs text-slate-900 block">Bus Pass App</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">SATS & Signatures</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleLoadSample('pan_card')}
-                          className="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-[#1DB954] text-left transition group shadow-sm"
-                        >
-                          <FileText className="w-4 h-4 text-[#169c46] mb-1.5 group-hover:scale-110 transition" />
-                          <span className="font-bold text-xs text-slate-900 block">Tax PAN Card</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">Alphanumeric PII</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleLoadSample('admission_form')}
-                          className="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 hover:border-[#1DB954] text-left transition group shadow-sm"
-                        >
-                          <GraduationCap className="w-4 h-4 text-[#169c46] mb-1.5 group-hover:scale-110 transition" />
-                          <span className="font-bold text-xs text-slate-900 block">Admission Form</span>
-                          <span className="text-[10px] text-slate-500 block font-mono">Academic Record</span>
-                        </button>
-                      </div>
                     </div>
 
                     {/* Drag & Drop File Upload Zone */}
@@ -427,29 +337,6 @@ export const App: React.FC = () => {
                           </span>
                         </label>
                       </div>
-                    </div>
-
-                    {/* Academic Benchmark Lab Callout Banner */}
-                    <div className="max-w-3xl mx-auto p-5 rounded-2xl bg-white border border-slate-200 hover:border-[#1DB954]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm transition">
-                      <div className="space-y-1">
-                        <div className="flex items-center space-x-2">
-                          <span className="text-[10px] bg-emerald-50 text-[#169c46] border border-emerald-200 px-2 py-0.5 rounded-full font-mono font-bold">
-                            ACADEMIC RESEARCH LAB
-                          </span>
-                          <span className="text-xs text-slate-900 font-semibold">SafeShare vs Single-Pass Baseline</span>
-                        </div>
-                        <p className="text-[11px] text-slate-600">
-                          Inspect our 8-metric comparative evaluation, 2025/2026 literature survey matrix, and synthetic dataset synthesis engine.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setIsBenchmarkOpen(true)}
-                        className="self-start sm:self-center bg-[#1DB954] hover:bg-[#1ED760] text-black text-xs px-5 py-2.5 rounded-full font-bold transition flex items-center space-x-2 shadow-sm hover:scale-105 flex-shrink-0"
-                      >
-                        <FlaskConical className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Explore Benchmark Lab</span>
-                      </button>
                     </div>
 
                     {/* Key Architectural Pillars */}
@@ -611,8 +498,6 @@ export const App: React.FC = () => {
               onClose={() => setActiveLegalModal(null)}
             />
           </main>
-        </>
-      )}
 
       {/* Cookie & Telemetry Banner */}
       <CookieBanner onOpenPolicy={(t) => setActiveLegalModal(t)} />

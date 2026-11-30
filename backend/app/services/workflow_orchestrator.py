@@ -52,21 +52,25 @@ class WorkflowOrchestrator:
 
         pil_img, cv_img = self._get_image_from_scan(scan)
 
-        # 1. Visual Object Detection (YOLOv8)
+        # 1. Visual Object Detection (Local YOLOv8)
         visual_detections = self.yolo_detector.detect(cv_img)
 
-        # 2. OCR Text & Sensitive Pattern Extraction
+        # 2. OCR Text & Sensitive Pattern Extraction (Local Windows Media OCR)
         ocr_texts = self.ocr_service.extract_text(cv_img)
         sensitive_ocr_patterns = self.ocr_service.detect_sensitive_patterns(ocr_texts)
 
         # 3. QR / Barcode Scanner
         qr_detections = self.qr_scanner.scan_codes(cv_img)
 
-        # 4. Fuse & Classify Entities
+        # 4. Deep Multimodal AI Detection (Google Gemini 3.5 Flash)
+        vlm_findings = self.vlm_service.detect_privacy_elements(cv_img)
+
+        # 5. Hybrid Ensemble Fusion & Deduplication
         raw_entities = self.entity_classifier.fuse_and_classify(
             visual_detections=visual_detections,
             ocr_pattern_findings=sensitive_ocr_patterns,
-            qr_findings=qr_detections
+            qr_findings=qr_detections,
+            vlm_findings=vlm_findings
         )
 
         # 5. Risk Assessment

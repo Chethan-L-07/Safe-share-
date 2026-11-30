@@ -28,20 +28,39 @@ class EntityClassifier:
         self,
         visual_detections: List[Dict[str, Any]],
         ocr_pattern_findings: List[Dict[str, Any]],
-        qr_findings: List[Dict[str, Any]]
+        qr_findings: List[Dict[str, Any]],
+        vlm_findings: List[Dict[str, Any]] = None
     ) -> List[Dict[str, Any]]:
         raw_entities = []
         
-        # 1. Add QR / Barcode findings first (highest specificity for barcodes)
+        # 1. Multimodal Gemini VLM is the primary source of truth
+        if vlm_findings:
+            raw_entities.extend(vlm_findings)
+
+        # 2. Hardware QR / Barcode scanner findings
         raw_entities.extend(qr_findings)
         
-        # 2. Add sensitive OCR pattern findings (precise alphanumeric tokens)
-        raw_entities.extend(ocr_pattern_findings)
-        
-        # 3. Add visual detections (Face, Plates, Screens)
+        # 3. Visual detections (Face, Screens from YOLO)
         raw_entities.extend(visual_detections)
+
+        # 4. If Gemini VLM is not active or found nothing, fall back to local OCR patterns
+        if not vlm_findings:
+            raw_entities.extend(ocr_pattern_findings)
+        else:
+            # If Gemini VLM already analyzed the image, only admit verified non-overlapping items
+            for ocr_item in ocr_pattern_findings:
+                # Discard low-context or generic OCR items
+                if ocr_item.get("category") in ["identity_number", "personal_data"] and not ocr_item.get("sub_category"):
+                    continue
+                # Check for overlap with Gemini detections
+                overlaps = any(
+                    self._compute_iou(ocr_item.get("bbox", {}), vlm_item.get("bbox", {})) > 0.1
+                    for vlm_item in vlm_findings
+                )
+                if not overlaps and ocr_item.get("confidence", 0) >= 0.95:
+                    raw_entities.append(ocr_item)
         
-        # 4. De-duplicate overlapping boxes
+        # 5. De-duplicate overlapping boxes
         deduped = self._deduplicate_entities(raw_entities)
         return deduped
 
@@ -60,6 +79,13 @@ class EntityClassifier:
                 iou = self._compute_iou(existing["bbox"], bbox)
                 if iou > 0.45:
                     is_dup = True
+                    # If existing detection is from Gemini VLM (multimodal semantic vision),
+                    # preserve Gemini's rich category and sub_category
+                    if existing.get("source") == "gemini_vlm" and entity.get("source") != "gemini_vlm":
+                        if not existing.get("raw_snippet") and entity.get("raw_snippet"):
+                            existing["raw_snippet"] = entity["raw_snippet"]
+                        break
+
                     # Compare specificity priority
                     p_existing = self.CATEGORY_PRIORITY.get(existing["category"], 5)
                     p_new = self.CATEGORY_PRIORITY.get(entity["category"], 5)

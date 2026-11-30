@@ -1,18 +1,14 @@
 import React from 'react';
-import { FlaskConical, PlusCircle } from 'lucide-react';
+import { PlusCircle } from 'lucide-react';
 
 interface NavbarProps {
   currentStep?: string;
   onReset?: () => void;
   onOpenPolicy?: (type: 'privacy' | 'terms' | 'cookies' | 'refund' | 'legal') => void;
-  onOpenBenchmark?: () => void;
-  isBenchmarkOpen?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   onReset,
-  onOpenBenchmark,
-  isBenchmarkOpen,
 }) => {
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-xl border-b border-slate-200 text-slate-900 transition-all shadow-sm">
@@ -58,31 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Navigation & Controls */}
         <div className="flex items-center space-x-3 md:space-x-4">
-          {/* Academic Research Lab Pill */}
-          {onOpenBenchmark && (
-            <button
-              type="button"
-              onClick={onOpenBenchmark}
-              className={`text-xs px-3.5 py-1.5 rounded-full border font-medium flex items-center space-x-2 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#1DB954] hover:scale-105 ${
-                isBenchmarkOpen
-                  ? 'bg-[#1DB954] text-black font-bold border-[#1ED760] shadow-lg shadow-[#1DB954]/30'
-                  : 'bg-slate-100 text-[#169c46] border-[#1DB954]/30 hover:bg-slate-200 hover:border-[#1DB954]'
-              }`}
-              aria-label="Open Academic Research and Benchmark Lab"
-            >
-              <FlaskConical className="w-3.5 h-3.5 text-current" aria-hidden="true" />
-              <span>Research Lab</span>
-              <span className={`text-[9px] font-mono px-1.5 py-0.2 rounded-full border ${
-                isBenchmarkOpen
-                  ? 'bg-black/20 text-black border-black/30'
-                  : 'bg-[#1DB954]/15 text-[#169c46] border-[#1DB954]/30'
-              }`}>
-                2026
-              </span>
-            </button>
-          )}
-
-          {/* Reset / New Scan Button */}
+{/* Reset / New Scan Button */}
           {onReset && (
             <button
               onClick={onReset}

@@ -19,10 +19,11 @@ class Settings(BaseSettings):
     AWS_REGION: str = "us-east-1"
     S3_BUCKET_NAME: str = "safeshare-media"
 
-    USE_GPU: bool = False
+    USE_GPU: bool = True
     YOLO_MODEL_PATH: str = "models/yolo/best.pt"
-    VLM_ENABLED: bool = False
-    VLM_MODEL_ID: str = "Salesforce/blip-image-captioning-base"
+    VLM_ENABLED: bool = True
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash"
 
     ENABLE_GOOGLE_SEARCH: bool = False
     GOOGLE_API_KEY: str = ""

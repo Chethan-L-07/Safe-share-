@@ -156,7 +156,7 @@ export const FindingsPanel: React.FC<FindingsPanelProps> = ({
                     />
                   )}
                   <span className="font-bold text-xs text-slate-900 capitalize tracking-wide">
-                    {finding.category.replace(/_/g, ' ')}
+                    {finding.sub_category || finding.category.replace(/_/g, ' ')}
                   </span>
                 </div>
 

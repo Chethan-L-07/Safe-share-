@@ -84,11 +84,12 @@ class PrivacyRiskEngine:
             risk_level = "LOW"
 
         recommended_action = self.RECOMMENDED_ACTIONS.get(category, "BLUR")
-        explanation = self.EXPLANATIONS.get(category, f"Sensitive {category.replace('_', ' ')} detected.")
+        explanation = entity.get("explanation") or self.EXPLANATIONS.get(category, f"Sensitive {category.replace('_', ' ')} detected.")
+        sub_cat = entity.get("sub_category") or category.replace("_", " ").title()
 
         return {
             "category": category,
-            "sub_category": entity.get("sub_category"),
+            "sub_category": sub_cat,
             "confidence": confidence,
             "risk_level": risk_level,
             "composite_score": round(composite_score, 2),

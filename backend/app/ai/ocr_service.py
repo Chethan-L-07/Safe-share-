@@ -39,10 +39,11 @@ class OCRService:
 
         # Form Field Sensitive Keyword Groups
         self.form_field_keywords = [
-            ("personal_name", ["student name", "full name", "applicant name", "father name", "mother name", "name:"]),
-            ("identity_number", ["sats no", "registration no", "admission no", "unique id", "roll no", "id no", "card no"]),
+            ("identity_number", ["e-way bill", "eway bill", "bill no", "invoice no", "document no", "gstin", "sats no", "registration no", "admission no", "unique id", "roll no", "id no", "card no", "licence no", "license no", "voter id", "epic no"]),
+            ("vehicle_plate", ["vehicle no", "vehicle reg", "vehicle number", "veh no"]),
+            ("address_location", ["place of delivery", "place of dispatch", "delivery address", "dispatch address", "shipping address", "billing address", "residential address", "present address", "hostel address", "address:"]),
+            ("personal_name", ["student name", "full name", "applicant name", "father name", "mother name", "candidate name", "passenger name", "holder name", "name:"]),
             ("phone_number", ["contact tel", "tel.no", "phone no", "mobile no", "contact phone"]),
-            ("address_location", ["residential address", "present address", "hostel address", "address:"]),
             ("personal_data", ["dob:", "date of birth", "gender:"]),
             ("signature", ["student's signature", "signature of parent", "parent/guardian", "signature:"]),
         ]
@@ -181,9 +182,17 @@ class OCRService:
             conf = item.get("confidence", 0.9)
             words = item.get("words", [])
 
+            lower_text = text.lower()
             # 1. Check Regex Patterns (Exact formats: Aadhaar, PAN, Phone, Email, License plate)
             matched_regex = False
             for category, regex in self.patterns.items():
+                # Avoid Aadhaar false alarms on documents with bill/eway/invoice/tax/barcode/tracking keywords
+                if category == "aadhaar_number" and any(k in lower_text for k in ["e-way", "eway", "bill", "invoice", "barcode", "tax", "gstin", "order", "tracking", "consignment"]):
+                    continue
+                # Avoid Phone false alarms on barcode numbers
+                if category == "phone_number" and ("barcode" in lower_text or len(re.sub(r'\D', '', text)) > 10 and not text.strip().startswith("+")):
+                    continue
+
                 matches = regex.findall(text)
                 if matches:
                     matched_regex = True
@@ -201,6 +210,7 @@ class OCRService:
                         findings.append({
                             "source": "ocr_pattern",
                             "category": category,
+                            "sub_category": category.replace("_", " ").title(),
                             "confidence": round(min(conf + 0.05, 0.99), 3),
                             "bbox": target_bbox,
                             "token_ref": redacted,
@@ -210,24 +220,30 @@ class OCRService:
 
             # 2. Check Form Field Keywords (Student Name, SATS, DoB, Address, Contact, Signature)
             if not matched_regex:
-                lower_text = text.lower()
+                stop_words = {"of", "to", "the", "a", "an", "in", "on", "at", "by", "for", "with", "from", "and", "or", "no", "no.", "nos", "part", "details"}
                 for cat, keywords in self.form_field_keywords:
-                    if any(kw in lower_text for kw in keywords):
+                    matching_kws = [kw for kw in keywords if kw in lower_text]
+                    if matching_kws:
+                        kw_matched = matching_kws[0]
                         # Extract value words distinct from the keyword prompt
                         filtered_words = [
                             w for w in words 
-                            if not any(kw_part in w["text"].lower() for kw in keywords for kw_part in kw.split())
+                            if not any(kw_part in w["text"].lower() for kw_part in kw_matched.split())
                             and len(w["text"].strip(" .:,-_")) > 0
                         ]
 
-                        if filtered_words:
+                        # Ignore if all remaining words are stop words (like 'of', 'to', 'no.')
+                        meaningful_words = [w for w in filtered_words if w["text"].lower().strip(" .:,-_") not in stop_words]
+
+                        if meaningful_words:
                             value_str = " ".join(w["text"] for w in filtered_words).strip(" .:,-_")
-                            if len(value_str) >= 2:
+                            if len(value_str) >= 3 and any(c.isalnum() for c in value_str):
                                 target_bbox = self._compute_words_bbox(filtered_words)
                                 if not self._is_duplicate_bbox(target_bbox, seen_bboxes):
                                     findings.append({
                                         "source": "ocr_form_entity",
                                         "category": cat,
+                                        "sub_category": kw_matched.title(),
                                         "confidence": 0.94,
                                         "bbox": target_bbox,
                                         "token_ref": self._redact_sample(value_str),
@@ -236,34 +252,7 @@ class OCRService:
                                     seen_bboxes.append(target_bbox)
                         break
 
-            # 3. Handwritten or standalone names immediately adjacent to form prompts
-            if not matched_regex and words:
-                # E.g. standalone name line containing typical name pattern
-                if re.match(r'^[A-Z][A-Za-z\.\'\s]{3,35}$', text) and len(text.split()) >= 2:
-                    if not any(generic in lower_text for generic in ["government", "corporation", "application", "bangalore", "institution", "certificate"]):
-                        target_bbox = self._compute_words_bbox(words)
-                        if not self._is_duplicate_bbox(target_bbox, seen_bboxes):
-                            findings.append({
-                                "source": "ocr_entity_candidate",
-                                "category": "personal_name",
-                                "confidence": 0.92,
-                                "bbox": target_bbox,
-                                "token_ref": self._redact_sample(text),
-                                "raw_snippet": text[:40]
-                            })
-                            seen_bboxes.append(target_bbox)
-
-            # 4. Fallback for text_region_detector dummy items
-            if not matched_regex and "PII_FIELD" in text:
-                findings.append({
-                    "source": "text_region_detector",
-                    "category": "personal_name",
-                    "confidence": 0.82,
-                    "bbox": line_bbox,
-                    "token_ref": "CONFIDENTIAL_TEXT",
-                    "raw_snippet": "Sensitive Text Region"
-                })
-
+            # Generic text is intentionally not labeled as personal_name without context
         return findings
 
     def _compute_words_bbox(self, words: List[Dict[str, Any]]) -> Dict[str, int]:

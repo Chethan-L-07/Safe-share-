@@ -311,11 +311,11 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                     finding.risk_level,
                     isSelected
                   )}`}
-                  title={`${finding.category} (${finding.risk_level} Risk)`}
+                  title={`${finding.sub_category || finding.category}: ${finding.ocr_text_reference || ''} (${finding.risk_level} Risk)`}
                 >
-                  {/* Category Pill Tag */}
+                  {/* Category Pill Tag displaying exact field name and token preview */}
                   <span
-                    className={`absolute -top-5 left-0 px-2 py-0.5 text-[9px] font-mono font-bold uppercase rounded shadow-sm whitespace-nowrap z-10 ${
+                    className={`absolute -top-5 left-0 px-2 py-0.5 text-[9px] font-mono font-bold uppercase rounded shadow-sm whitespace-nowrap z-10 flex items-center space-x-1.5 ${
                       isSelected
                         ? 'bg-[#1DB954] text-black shadow-md shadow-[#1DB954]/40 ring-1 ring-[#1ED760]'
                         : finding.risk_level === 'CRITICAL'
@@ -325,7 +325,12 @@ export const ImageCanvas: React.FC<ImageCanvasProps> = ({
                         : 'bg-slate-800 text-white border border-slate-700'
                     }`}
                   >
-                    {finding.category.replace(/_/g, ' ')}
+                    <span>{finding.sub_category || finding.category.replace(/_/g, ' ')}</span>
+                    {finding.ocr_text_reference && finding.ocr_text_reference !== finding.sub_category && (
+                      <span className="opacity-80 font-normal max-w-[120px] truncate text-[8px] pl-1 border-l border-white/20 lowercase">
+                        {finding.ocr_text_reference}
+                      </span>
+                    )}
                   </span>
 
                   {/* Corner Anchors on Selected Box */}

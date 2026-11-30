@@ -3,11 +3,13 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.env
+.env
 .venv/
 env/
 venv/
 *.sqlite3
 *.db
+*.log
 
 # Node / Frontend
 node_modules/
@@ -29,9 +31,12 @@ storage/reports/*
 models/**/*.pt
 models/**/*.bin
 models/**/*.onnx
+*.pt
 
-# OS
+# OS & IDE
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
+.vercel
+scripts/update_field_labels_precision.py
