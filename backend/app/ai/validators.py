@@ -33,6 +33,7 @@ FIELD_CATEGORIES = [
     "Photo",
     "Signature",
     "QR Code",
+    "Barcode",
     "Document Number",
 ]
 
@@ -114,7 +115,7 @@ def verify_vehicle_format(plate: str) -> bool:
 
 def redact_preview(value: str, category: str) -> str:
     """Return a privacy-safe masked preview; raw value is never persisted or exported."""
-    if category in ("Photo", "Signature", "QR Code"):
+    if category in ("Photo", "Signature", "QR Code", "Barcode"):
         return f"[{category}]"
     clean = value.strip()
     if len(clean) <= 4:

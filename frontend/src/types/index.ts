@@ -20,6 +20,7 @@ export interface DetectedField {
   redacted_preview: string;
   confidence: number;
   bbox: BoundingBox;
+  anchor_bbox?: BoundingBox;
   masked: boolean;
   mask_method: MaskMethod;
   is_manual?: boolean;

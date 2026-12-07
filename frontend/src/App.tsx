@@ -146,6 +146,7 @@ export const App: React.FC = () => {
 
       const initializedFields: DetectedField[] = res.fields.map((f) => ({
         ...f,
+        anchor_bbox: { ...f.bbox },
         masked: true,
         mask_method: 'black',
       }));
