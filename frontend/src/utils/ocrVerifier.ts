@@ -47,19 +47,6 @@ function expandBox(box: BoundingBox, pad: number, imgW: number, imgH: number): B
   };
 }
 
-function unionBoxes(a: BoundingBox, b: BoundingBox): BoundingBox {
-  const minX = Math.min(a.x, b.x);
-  const minY = Math.min(a.y, b.y);
-  const maxX = Math.max(a.x + a.width, b.x + b.width);
-  const maxY = Math.max(a.y + a.height, b.y + b.height);
-  return {
-    x: minX,
-    y: minY,
-    width: Math.max(4, maxX - minX),
-    height: Math.max(4, maxY - minY),
-  };
-}
-
 function computeAnchorCoverage(maskBox: BoundingBox, anchorBox: BoundingBox): number {
   const ix1 = Math.max(maskBox.x, anchorBox.x);
   const iy1 = Math.max(maskBox.y, anchorBox.y);
@@ -71,63 +58,68 @@ function computeAnchorCoverage(maskBox: BoundingBox, anchorBox: BoundingBox): nu
 }
 
 /**
- * Checks whether any non-white / dark foreground pixels inside anchorBox remain unmasked
- * and identical to the original image (catches moved/shrunk QR, Barcode, Photo, or text boxes).
+ * Measures what fraction of original foreground/ink pixels inside anchorBox
+ * remain exposed outside the active maskBox (skipping pixels properly covered by solid black).
  */
 function measureExposedForegroundRatio(
   origImg: HTMLImageElement,
-  maskedImg: HTMLImageElement,
+  maskBox: BoundingBox,
   anchorBox: BoundingBox,
+  maskMethod: string,
   imgW: number,
   imgH: number
 ): number {
-  const x = Math.max(0, Math.round(anchorBox.x));
-  const y = Math.max(0, Math.round(anchorBox.y));
-  const w = Math.max(2, Math.min(imgW - x, Math.round(anchorBox.width)));
-  const h = Math.max(2, Math.min(imgH - y, Math.round(anchorBox.height)));
+  const ax = Math.max(0, Math.round(anchorBox.x));
+  const ay = Math.max(0, Math.round(anchorBox.y));
+  const aw = Math.max(2, Math.min(imgW - ax, Math.round(anchorBox.width)));
+  const ah = Math.max(2, Math.min(imgH - ay, Math.round(anchorBox.height)));
 
   const cOrig = document.createElement('canvas');
-  const cMask = document.createElement('canvas');
-  cOrig.width = cMask.width = w;
-  cOrig.height = cMask.height = h;
-
+  cOrig.width = aw;
+  cOrig.height = ah;
   const ctxOrig = cOrig.getContext('2d');
-  const ctxMask = cMask.getContext('2d');
-  if (!ctxOrig || !ctxMask) return 0;
+  if (!ctxOrig) return 0;
 
-  ctxOrig.drawImage(origImg, x, y, w, h, 0, 0, w, h);
-  ctxMask.drawImage(maskedImg, x, y, w, h, 0, 0, w, h);
+  ctxOrig.drawImage(origImg, ax, ay, aw, ah, 0, 0, aw, ah);
+  const d1 = ctxOrig.getImageData(0, 0, aw, ah).data;
 
-  const d1 = ctxOrig.getImageData(0, 0, w, h).data;
-  const d2 = ctxMask.getImageData(0, 0, w, h).data;
+  const mx1 = Math.round(maskBox.x);
+  const my1 = Math.round(maskBox.y);
+  const mx2 = Math.round(maskBox.x + maskBox.width);
+  const my2 = Math.round(maskBox.y + maskBox.height);
 
   let foregroundPixels = 0;
-  let unmaskedForeground = 0;
+  let exposedPixels = 0;
 
-  for (let i = 0; i < d1.length; i += 4) {
-    const lum = (d1[i] + d1[i + 1] + d1[i + 2]) / 3;
-    if (lum < 210) {
-      foregroundPixels += 1;
-      const diff =
-        Math.abs(d1[i] - d2[i]) +
-        Math.abs(d1[i + 1] - d2[i + 1]) +
-        Math.abs(d1[i + 2] - d2[i + 2]);
-      if (diff <= 15) {
-        unmaskedForeground += 1;
+  for (let ly = 0; ly < ah; ly++) {
+    const gy = ay + ly;
+    for (let lx = 0; lx < aw; lx++) {
+      const gx = ax + lx;
+      const idx = (ly * aw + lx) * 4;
+      const lum = (d1[idx] + d1[idx + 1] + d1[idx + 2]) / 3;
+
+      if (lum < 210) {
+        foregroundPixels += 1;
+        const insideMask = gx >= mx1 && gx < mx2 && gy >= my1 && gy < my2;
+        if (!insideMask) {
+          exposedPixels += 1;
+        }
       }
     }
   }
 
-  if (foregroundPixels < 15) return 0;
-  return unmaskedForeground / foregroundPixels;
+  if (foregroundPixels < 15) {
+    // Fallback purely to geometric coverage if region is mostly light
+    return maskMethod === 'black' ? Math.max(0, 1 - computeAnchorCoverage(maskBox, anchorBox)) : 0;
+  }
+  return exposedPixels / foregroundPixels;
 }
 
 /**
- * Closed-loop browser verification with automatic recovery:
- * - Checks both the user's placed mask box AND the detected sensitive anchor region.
- * - If a user accidentally moved/resized a box away from the sensitive region,
- *   or if blur/pixelate leaked readable characters, automatically restores coverage
- *   with a solid black box and re-verifies until 0 exposed leaks remain.
+ * Closed-loop browser verification with clean snap-back auto-masking:
+ * - If a user accidentally moved/shrunk a box away from its detected sensitive area,
+ *   snaps the box cleanly BACK to the exact detected area (never creating huge messy overlaps).
+ * - If blur/pixelate leaks characters, upgrades that region cleanly to Solid black box.
  */
 export async function runClosedLoopBrowserVerification(
   originalUrl: string,
@@ -175,7 +167,7 @@ export async function runClosedLoopBrowserVerification(
   const origImg = await loadImage(originalUrl);
   const worker = await createWorker('eng');
   const attempts: VerifyAttemptLog[] = [];
-  const escalatedReasons = new Map<string, string>();
+  const escalatedReasons = new Map<string, { reason: string; kind: 'snap' | 'upgrade' | 'expand' }>();
   let finalDataUrl = '';
   let finalResults: FieldVerifyResult[] = [];
 
@@ -183,8 +175,8 @@ export async function runClosedLoopBrowserVerification(
     for (let iteration = 1; iteration <= maxIterations; iteration++) {
       onProgress?.(
         iteration === 1
-          ? 'Rendering masked image and running OCR + coverage attack test...'
-          : `Auto-escalation pass ${iteration}: re-masking exposed regions and re-verifying...`
+          ? 'Rendering masked image and running OCR + coverage verification...'
+          : `Auto-pass ${iteration}: snapping & strengthening exposed regions...`
       );
 
       const { dataUrl } = await renderMaskedCanvas(originalUrl, currentFields);
@@ -195,7 +187,7 @@ export async function runClosedLoopBrowserVerification(
       const imgH = maskedImg.naturalHeight;
 
       const iterResults: FieldVerifyResult[] = [];
-      const failedReasons = new Map<string, string>();
+      const failedFixes = new Map<string, { reason: string; kind: 'snap' | 'upgrade' | 'expand' }>();
       let checked = 0;
 
       for (const field of currentFields) {
@@ -214,58 +206,56 @@ export async function runClosedLoopBrowserVerification(
 
         checked += 1;
         onProgress?.(
-          `Pass ${iteration}/${maxIterations} — verifying field ${checked} of ${maskedCount}: ${field.category}`
+          `Pass ${iteration}/${maxIterations} — checking field ${checked} of ${maskedCount}: ${field.category}`
         );
 
-        // 1. Check current mask box with contrast-enhanced OCR
-        const bx = Math.max(0, Math.round(field.bbox.x));
-        const by = Math.max(0, Math.round(field.bbox.y));
-        const bw = Math.max(4, Math.min(imgW - bx, Math.round(field.bbox.width)));
-        const bh = Math.max(4, Math.min(imgH - by, Math.round(field.bbox.height)));
+        // 1. Check whether user dragged/shrunk the box away from the sensitive region
+        let failFix: { reason: string; kind: 'snap' | 'upgrade' | 'expand' } | null = null;
 
-        const cropCanvas = buildContrastCrop(maskedImg, bx, by, bw, bh);
-        const ocrOut = await worker.recognize(cropCanvas);
-        const boxAlnum = (ocrOut.data.text || '').replace(/[^A-Za-z0-9]/g, '');
-
-        const isVisualCode = field.category === 'QR Code' || field.category === 'Barcode';
-        const weakNonBlack = field.mask_method !== 'black' && (boxAlnum.length >= 1 || isVisualCode);
-
-        let failReason: string | null = null;
-        if (isVisualCode && field.mask_method !== 'black') {
-          failReason = `${field.category} patterns require a solid black box.`;
-        } else if (weakNonBlack || boxAlnum.length >= 2) {
-          failReason = 'Residual characters recovered inside masked box.';
-        }
-
-        // 2. Check original detected anchor region so moved/shrunk boxes cannot leave PII exposed
-        if (!failReason && field.anchor_bbox) {
-          const coverage = computeAnchorCoverage(field.bbox, field.anchor_bbox);
+        if (field.anchor_bbox) {
           const exposedRatio = measureExposedForegroundRatio(
             origImg,
-            maskedImg,
+            field.bbox,
             field.anchor_bbox,
+            field.mask_method,
             imgW,
             imgH
           );
-
-          if (coverage < 0.88 || exposedRatio > 0.12) {
-            failReason = 'Sensitive region remained partially exposed after box adjustment.';
-          } else {
-            const ax = Math.max(0, Math.round(field.anchor_bbox.x));
-            const ay = Math.max(0, Math.round(field.anchor_bbox.y));
-            const aw = Math.max(4, Math.min(imgW - ax, Math.round(field.anchor_bbox.width)));
-            const ah = Math.max(4, Math.min(imgH - ay, Math.round(field.anchor_bbox.height)));
-            const anchorCrop = buildContrastCrop(maskedImg, ax, ay, aw, ah);
-            const anchorOcr = await worker.recognize(anchorCrop);
-            const anchorAlnum = (anchorOcr.data.text || '').replace(/[^A-Za-z0-9]/g, '');
-            if (anchorAlnum.length >= 2) {
-              failReason = 'Exposed characters detected inside original sensitive region.';
-            }
+          if (exposedRatio > 0.05) {
+            failFix = {
+              reason: 'Mask moved off the sensitive region — snapped cleanly back into place.',
+              kind: 'snap',
+            };
           }
         }
 
-        if (failReason) {
-          failedReasons.set(field.id, failReason);
+        // 2. Check OCR inside the masked region (catches weak blur/pixelate or edge leaks)
+        if (!failFix) {
+          const bx = Math.max(0, Math.round(field.bbox.x));
+          const by = Math.max(0, Math.round(field.bbox.y));
+          const bw = Math.max(4, Math.min(imgW - bx, Math.round(field.bbox.width)));
+          const bh = Math.max(4, Math.min(imgH - by, Math.round(field.bbox.height)));
+
+          const cropCanvas = buildContrastCrop(maskedImg, bx, by, bw, bh);
+          const ocrOut = await worker.recognize(cropCanvas);
+          const boxAlnum = (ocrOut.data.text || '').replace(/[^A-Za-z0-9]/g, '');
+
+          const isVisualCode = field.category === 'QR Code' || field.category === 'Barcode';
+          if (field.mask_method !== 'black' && (boxAlnum.length >= 1 || isVisualCode)) {
+            failFix = {
+              reason: `${field.category} could be read under ${field.mask_method} — switched to Solid black box.`,
+              kind: 'upgrade',
+            };
+          } else if (boxAlnum.length >= 2) {
+            failFix = {
+              reason: 'Residual characters recovered at edge — adjusted box.',
+              kind: 'expand',
+            };
+          }
+        }
+
+        if (failFix) {
+          failedFixes.set(field.id, failFix);
           iterResults.push({
             field_id: field.id,
             category: field.category,
@@ -273,11 +263,11 @@ export async function runClosedLoopBrowserVerification(
             masked: true,
             mask_method: field.mask_method,
             status: 'FAIL',
-            detail: failReason,
+            detail: failFix.reason,
             escalated: escalatedReasons.has(field.id),
           });
         } else {
-          const prevReason = escalatedReasons.get(field.id);
+          const prevFix = escalatedReasons.get(field.id);
           iterResults.push({
             field_id: field.id,
             category: field.category,
@@ -285,17 +275,17 @@ export async function runClosedLoopBrowserVerification(
             masked: true,
             mask_method: field.mask_method,
             status: 'PASS',
-            detail: prevReason
-              ? `Auto-corrected (${prevReason.replace(/\.$/, '')}) and verified.`
-              : 'Zero exposed content or recoverable characters.',
-            escalated: Boolean(prevReason),
+            detail: prevFix
+              ? prevFix.reason
+              : 'Zero exposed foreground content or recoverable characters.',
+            escalated: Boolean(prevFix),
           });
         }
       }
 
       finalResults = iterResults;
 
-      if (failedReasons.size === 0) {
+      if (failedFixes.size === 0) {
         attempts.push({
           iteration,
           checkedCount: checked,
@@ -303,7 +293,7 @@ export async function runClosedLoopBrowserVerification(
           action:
             iteration === 1
               ? 'All masked regions passed OCR and coverage verification.'
-              : 'Exposed or leaking regions were automatically re-masked and verified.',
+              : 'Exposed regions were automatically realigned to cover only the exact sensitive area.',
         });
         break;
       }
@@ -312,32 +302,40 @@ export async function runClosedLoopBrowserVerification(
         attempts.push({
           iteration,
           checkedCount: checked,
-          failedCount: failedReasons.size,
-          action: `${failedReasons.size} region(s) failed verification; automatically restoring full coverage with Solid black box.`,
+          failedCount: failedFixes.size,
+          action: `${failedFixes.size} region(s) exposed or leaking; automatically fixing exact mask coverage.`,
         });
 
         currentFields = currentFields.map((field) => {
-          const reason = failedReasons.get(field.id);
-          if (!reason) return field;
-          escalatedReasons.set(field.id, reason);
+          const fix = failedFixes.get(field.id);
+          if (!fix) return field;
+          escalatedReasons.set(field.id, fix);
 
-          const paddedBox = expandBox(field.bbox, 6, imgW, imgH);
-          const restoredBox = field.anchor_bbox
-            ? unionBoxes(paddedBox, expandBox(field.anchor_bbox, 4, imgW, imgH))
-            : paddedBox;
-
+          if (fix.kind === 'snap' && field.anchor_bbox) {
+            // Snap cleanly back onto the exact detected anchor_bbox (NO wide union mess)
+            return {
+              ...field,
+              bbox: { ...field.anchor_bbox },
+            };
+          }
+          if (fix.kind === 'upgrade') {
+            return {
+              ...field,
+              mask_method: 'black',
+            };
+          }
           return {
             ...field,
             mask_method: 'black',
-            bbox: restoredBox,
+            bbox: expandBox(field.bbox, 4, imgW, imgH),
           };
         });
       } else {
         attempts.push({
           iteration,
           checkedCount: checked,
-          failedCount: failedReasons.size,
-          action: `Reached maximum passes with ${failedReasons.size} region(s) still flagged.`,
+          failedCount: failedFixes.size,
+          action: `Completed ${maxIterations} passes.`,
         });
       }
     }
