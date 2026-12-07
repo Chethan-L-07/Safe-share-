@@ -1,530 +1,822 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  StepKey,
+  DetectedField,
+  FieldVerifyResult,
+  MaskMethod,
+  OnlineMatch,
+  BoundingBox,
+} from './types';
+import { safeshareApi } from './services/api';
+import { renderMaskedCanvas } from './utils/canvasMasker';
+import { runBrowserOcrAttackTest } from './utils/ocrVerifier';
+import { downloadAuditReportPdf } from './utils/pdfAuditReport';
 import { Navbar } from './components/Navbar';
-import { ProgressStepper, StepKey } from './components/ProgressStepper';
-import { ImageCanvas } from './components/ImageCanvas';
-import { FindingsPanel } from './components/FindingsPanel';
-import { ConsentView } from './components/ConsentView';
-import { ProtectionWorkspace } from './components/ProtectionWorkspace';
-import { ExposureResultsView } from './components/ExposureResultsView';
-import { RemovalRequestModal } from './components/RemovalRequestModal';
-import { FinalResultsView } from './components/FinalResultsView';
-import { LegalModal, PolicyModalType } from './components/LegalModal';
-import { CookieBanner } from './components/CookieBanner';
-import { scansApi, resolveBackendUrl } from './services/api';
-import { Scan, Finding, VerificationResult, Exposure, BoundingBox } from './types';
+import { StepBar } from './components/StepBar';
+import { MaskCanvas } from './components/MaskCanvas';
+import { OnlineCheckView } from './components/OnlineCheckView';
+import { HistoryView } from './components/HistoryView';
+import { SettingsModal } from './components/SettingsModal';
+import { TakedownModal } from './components/TakedownModal';
 import {
   Upload,
-  AlertTriangle,
-  ArrowRight,
   Loader2,
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  FileText,
+  Trash2,
   ShieldCheck,
-  Lock,
-  Scale,
-  Globe,
+  Search,
+  ArrowRight,
+  RotateCcw,
 } from 'lucide-react';
 
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
 
 export const App: React.FC = () => {
-  const [currentStep, setCurrentStep] = useState<StepKey>('UPLOAD');
-  const [scan, setScan] = useState<Scan | null>(null);
-  const [findings, setFindings] = useState<Finding[]>([]);
-  const [selectedFindingId, setSelectedFindingId] = useState<string | null>(null);
-  const [verificationResult, setVerificationResult] = useState<VerificationResult | null>(null);
-  const [exposures, setExposures] = useState<Exposure[]>([]);
-  const [selectedExposureForModal, setSelectedExposureForModal] = useState<Exposure | null>(null);
+  const [activePage, setActivePage] = useState<'protect' | 'history'>('protect');
+  const [showSettings, setShowSettings] = useState(false);
 
-  // Legal Modal & Policy State
-  const [activeLegalModal, setActiveLegalModal] = useState<PolicyModalType>(null);
-  const [uploadConsentAgreed, setUploadConsentAgreed] = useState(true);
+  // Core flow state (original image remains strictly in browser memory)
+  const [step, setStep] = useState<StepKey>('UPLOAD');
+  const [maxStepIdx, setMaxStepIdx] = useState<number>(0);
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadingMsg, setLoadingMsg] = useState('');
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
+  const [originalUrl, setOriginalUrl] = useState<string>('');
+  const [imageHash, setImageHash] = useState<string>('');
+  const [documentType, setDocumentType] = useState<string>('');
+  const [providerUsed, setProviderUsed] = useState<string>('');
+
+  const [fields, setFields] = useState<DetectedField[]>([]);
+  const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
+  const [globalMethod, setGlobalMethod] = useState<MaskMethod>('black');
+
+  const [maskedDataUrl, setMaskedDataUrl] = useState<string | null>(null);
+  const [verifyResults, setVerifyResults] = useState<FieldVerifyResult[]>([]);
+  const [verifyProgress, setVerifyProgress] = useState<string>('');
+  const [historySaved, setHistorySaved] = useState<boolean>(false);
+
+  const [onlineMatches, setOnlineMatches] = useState<OnlineMatch[] | null>(null);
+  const [takedownTarget, setTakedownTarget] = useState<{
+    match: OnlineMatch;
+    documentType: string;
+  } | null>(null);
+
+  const [isDragging, setIsDragging] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // 1. File Upload Handler
-  const handleFileUpload = async (file: File) => {
-    if (!uploadConsentAgreed) {
-      setErrorMsg('Please confirm processing consent before submitting an image.');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (originalUrl) URL.revokeObjectURL(originalUrl);
+    };
+  }, [originalUrl]);
+
+  const resetAll = () => {
+    if (originalUrl) URL.revokeObjectURL(originalUrl);
+    setOriginalFile(null);
+    setOriginalUrl('');
+    setImageHash('');
+    setDocumentType('');
+    setProviderUsed('');
+    setFields([]);
+    setSelectedFieldId(null);
+    setGlobalMethod('black');
+    setMaskedDataUrl(null);
+    setVerifyResults([]);
+    setVerifyProgress('');
+    setHistorySaved(false);
+    setOnlineMatches(null);
+    setErrorMsg(null);
+    setStep('UPLOAD');
+    setMaxStepIdx(0);
+  };
+
+  const handleUploadFile = async (file: File) => {
+    setErrorMsg(null);
+
+    if (!ACCEPTED_TYPES.has(file.type.toLowerCase())) {
+      setErrorMsg('Please upload a JPG or PNG image.');
       return;
     }
-    setIsLoading(true);
-    setLoadingMsg('Ingesting image & computing multi-spectral color matrix...');
-    setErrorMsg(null);
+    if (file.size > MAX_FILE_BYTES) {
+      setErrorMsg('File exceeds the 10 MB maximum size limit.');
+      return;
+    }
+
+    if (originalUrl) URL.revokeObjectURL(originalUrl);
+    const localUrl = URL.createObjectURL(file);
+
+    setOriginalFile(file);
+    setOriginalUrl(localUrl);
+    setMaskedDataUrl(null);
+    setVerifyResults([]);
+    setHistorySaved(false);
+    setOnlineMatches(null);
+
+    setStep('DETECT');
+    setMaxStepIdx(1);
+    setIsBusy(true);
+
     try {
-      const uploadRes = await scansApi.uploadImage(file);
-      const scanData = await scansApi.getScan(uploadRes.scan_id);
-      setScan(scanData);
-      setCurrentStep('ANALYZE');
-      await triggerAnalysis(uploadRes.scan_id);
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Failed to upload image.');
-      setCurrentStep('UPLOAD');
+      const res = await safeshareApi.detectDocument(file);
+      setImageHash(res.image_hash);
+      setDocumentType(res.document_type);
+      setProviderUsed(res.provider_used);
+      setOnlineMatches(res.cached_online_matches || null);
+
+      const initializedFields: DetectedField[] = res.fields.map((f) => ({
+        ...f,
+        masked: true,
+        mask_method: 'black',
+      }));
+
+      setFields(initializedFields);
+      setSelectedFieldId(initializedFields[0]?.id || null);
+      setStep('MASK');
+      setMaxStepIdx(2);
+    } catch (err: any) {
+      setErrorMsg(
+        err.response?.data?.detail || 'Document analysis failed. Check Settings or server logs.'
+      );
+      setStep('UPLOAD');
+      setMaxStepIdx(0);
     } finally {
-      setIsLoading(false);
+      setIsBusy(false);
     }
   };
 
-  // 3. AI Analysis Trigger
-  const triggerAnalysis = async (scanId: string) => {
-    setIsLoading(true);
-    setLoadingMsg('Running Windows Media OCR, Saturation Boundary Filters & Entity Risk Engines...');
-    try {
-      const resultFindings = await scansApi.analyzeImage(scanId);
-      setFindings(resultFindings);
-      const updatedScan = await scansApi.getScan(scanId);
-      setScan(updatedScan);
-      if (resultFindings.length > 0) {
-        setSelectedFindingId(resultFindings[0].finding_id);
-      }
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'AI Analysis encountered an issue.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Custom Finding Addition & Deletion Handlers
-  const handleAddCustomFinding = (bbox: BoundingBox, category = 'custom_redaction') => {
-    const newFinding: Finding = {
-      finding_id: 'custom-' + Date.now(),
-      scan_id: scan?.scan_id || '',
-      category,
-      confidence: 1.0,
-      risk_level: 'HIGH',
-      bbox,
-      explanation: 'User manually annotated privacy protection region.',
-      recommended_action: 'STRONG_MASK',
-      selected_for_protection: true,
+  // Re-generate live preview whenever mask configuration changes in Mask step
+  useEffect(() => {
+    if (step !== 'MASK' || !originalUrl) return;
+    let cancelled = false;
+    renderMaskedCanvas(originalUrl, fields)
+      .then(({ dataUrl }) => {
+        if (!cancelled) setMaskedDataUrl(dataUrl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
-    setFindings((prev) => [...prev, newFinding]);
-    setSelectedFindingId(newFinding.finding_id);
+  }, [step, originalUrl, fields]);
+
+  const handleToggleMask = (id: string) => {
+    setFields((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, masked: !f.masked } : f))
+    );
   };
 
-  const handleDeleteFinding = (findingId: string) => {
-    setFindings((prev) => prev.filter((f) => f.finding_id !== findingId));
-    if (selectedFindingId === findingId) {
-      setSelectedFindingId(null);
+  const handleFieldMethodChange = (id: string, method: MaskMethod) => {
+    setFields((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, mask_method: method, masked: true } : f))
+    );
+  };
+
+  const handleGlobalMethodChange = (method: MaskMethod) => {
+    setGlobalMethod(method);
+    setFields((prev) => prev.map((f) => ({ ...f, mask_method: method })));
+  };
+
+  const handleUpdateBox = (id: string, bbox: BoundingBox) => {
+    setFields((prev) => prev.map((f) => (f.id === id ? { ...f, bbox } : f)));
+  };
+
+  const handleRemoveBox = (id: string) => {
+    setFields((prev) => prev.filter((f) => f.id !== id));
+    if (selectedFieldId === id) setSelectedFieldId(null);
+  };
+
+  const handleAddManualBox = (bbox: BoundingBox) => {
+    const newId = `manual-${Date.now()}`;
+    const manualField: DetectedField = {
+      id: newId,
+      category: 'Manual region',
+      printed_label: 'User selected region',
+      format_status: 'Detected',
+      validation_note: 'Manually added by user.',
+      redacted_preview: '[Manual box]',
+      confidence: 1.0,
+      bbox,
+      masked: true,
+      mask_method: globalMethod,
+      is_manual: true,
+    };
+    setFields((prev) => [...prev, manualField]);
+    setSelectedFieldId(newId);
+  };
+
+  const runMaskAndVerify = async (maskAllOverride?: boolean) => {
+    const targetFields = maskAllOverride
+      ? fields.map((f) => ({ ...f, masked: true }))
+      : fields;
+
+    if (maskAllOverride) {
+      setFields(targetFields);
     }
-  };
 
-  // 4. User Consent Choice
-  const handleConsentChoice = async (
-    decision: 'PROTECT_ALL' | 'PROTECT_SELECTED' | 'SHARE_ORIGINAL',
-    selectedIds: string[]
-  ) => {
-    if (!scan) return;
-    setIsLoading(true);
-    setLoadingMsg('Recording explicit DPDP consent & running multi-pass defensive verification...');
-    try {
-      const customFindings = findings.filter((f) => f.finding_id.startsWith('custom-'));
-      await scansApi.submitConsent(scan.scan_id, decision, selectedIds, customFindings);
-      setCurrentStep('PROTECT');
-      await runProtectionAndVerification(scan.scan_id, 'ADAPTIVE', 'HIGH');
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Consent recording failed.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 5. Protection & Defensive Verification Loop
-  const runProtectionAndVerification = async (scanId: string, method: string, strength: string) => {
-    setIsLoading(true);
-    setLoadingMsg('Applying solid charcoal masks & executing multi-scale adversarial OCR attacks...');
-    try {
-      const result = await scansApi.protectAndVerify(scanId, method, strength);
-      setVerificationResult(result);
-      const updatedScan = await scansApi.getScan(scanId);
-      setScan(updatedScan);
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Protection verification failed.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 6. Exposure Reconnaissance
-  const handleStartExposureSearch = async () => {
-    if (!scan) return;
-    setCurrentStep('EXPOSURE');
-    setIsLoading(true);
-    setLoadingMsg('Querying supported public sources & cross-verifying perceptual hashes...');
-    try {
-      const results = await scansApi.discoverExposure(scan.scan_id);
-      setExposures(results);
-      const updatedScan = await scansApi.getScan(scan.scan_id);
-      setScan(updatedScan);
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Exposure discovery encountered an error.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // 7. Generate PDF Report & Finalize
-  const handleGenerateFinalReport = async () => {
-    if (!scan) return;
-    setIsLoading(true);
-    setLoadingMsg('Compiling Digital Footprint & Privacy Audit Report PDF with SHA-256 seal...');
-    try {
-      await scansApi.generateReport(scan.scan_id);
-      const updatedScan = await scansApi.getScan(scan.scan_id);
-      setScan(updatedScan);
-      setCurrentStep('COMPLETE');
-    } catch (e: any) {
-      setErrorMsg(e.response?.data?.detail || 'Report generation failed.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleReset = () => {
-    setScan(null);
-    setFindings([]);
-    setSelectedFindingId(null);
-    setVerificationResult(null);
-    setExposures([]);
-    setCurrentStep('UPLOAD');
     setErrorMsg(null);
+    setStep('VERIFY');
+    setMaxStepIdx((prev) => Math.max(prev, 3));
+    setIsBusy(true);
+    setVerifyProgress('Rendering masked image in browser...');
+
+    try {
+      const { dataUrl } = await renderMaskedCanvas(originalUrl, targetFields);
+      setMaskedDataUrl(dataUrl);
+
+      setVerifyProgress('Running browser OCR attack test...');
+      const results = await runBrowserOcrAttackTest(dataUrl, targetFields, (done, total, label) => {
+        setVerifyProgress(`Testing field ${done} of ${total}: ${label}`);
+      });
+
+      setVerifyResults(results);
+
+      // Save non-PII summary to History DB once verification completes
+      const maskedResults = results.filter((r) => r.masked);
+      const passedCount = maskedResults.filter((r) => r.status === 'PASS').length;
+      const overallStatus =
+        maskedResults.length > 0 && passedCount === maskedResults.length
+          ? 'PASS'
+          : 'NEEDS_REVIEW';
+
+      const resultMap = new Map(results.map((r) => [r.field_id, r]));
+
+      try {
+        await safeshareApi.saveHistory({
+          image_hash: imageHash,
+          filename: originalFile?.name || 'document',
+          document_type: documentType,
+          provider_used: providerUsed || 'vision',
+          fields: targetFields.map((f) => ({
+            id: f.id,
+            category: f.category,
+            printed_label: f.printed_label,
+            format_status: f.format_status,
+            masked: f.masked,
+            mask_method: f.mask_method,
+            verify_status: resultMap.get(f.id)?.status || 'UNMASKED',
+          })),
+          verify_status: overallStatus,
+          verify_passed: passedCount,
+          verify_total: maskedResults.length,
+        });
+        setHistorySaved(true);
+      } catch {
+        // Do not block download if history write fails
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Verification failed.');
+    } finally {
+      setIsBusy(false);
+      setVerifyProgress('');
+    }
   };
+
+  const handleDownloadProtectedPng = () => {
+    if (!maskedDataUrl) return;
+    const link = document.createElement('a');
+    const baseName = (originalFile?.name || 'document').replace(/\.[^/.]+$/, '');
+    link.href = maskedDataUrl;
+    link.download = `SafeShare_Protected_${baseName}.png`;
+    link.click();
+  };
+
+  const handleDownloadAuditPdf = () => {
+    downloadAuditReportPdf({
+      documentType,
+      imageHash,
+      fields,
+      verifyResults,
+    });
+  };
+
+  const stepIndexMap: Record<StepKey, number> = {
+    UPLOAD: 0,
+    DETECT: 1,
+    MASK: 2,
+    VERIFY: 3,
+    DOWNLOAD: 4,
+    ONLINE_CHECK: 5,
+  };
+
+  const maskedResults = verifyResults.filter((r) => r.masked);
+  const passedCount = maskedResults.filter((r) => r.status === 'PASS').length;
+  const failedCount = maskedResults.filter((r) => r.status === 'FAIL').length;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-[#1DB954] selection:text-black relative overflow-x-hidden">
-      {/* Subtle Ambient Glow */}
-      <div className="absolute top-20 left-1/4 w-96 h-96 bg-emerald-500/5 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute top-80 right-1/4 w-96 h-96 bg-emerald-500/5 rounded-full blur-[150px] pointer-events-none" />
-
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Navbar
-        currentStep={currentStep}
-        onReset={scan ? handleReset : undefined}
-        onOpenPolicy={(t) => setActiveLegalModal(t)}
+        activePage={activePage}
+        onNavigate={setActivePage}
+        onOpenSettings={() => setShowSettings(true)}
+        onNewScan={resetAll}
+        showNewScan={step !== 'UPLOAD'}
       />
 
+      {activePage === 'protect' && (
+        <StepBar
+          currentStep={step}
+          maxReachedIndex={maxStepIdx}
+          onStepClick={(target) => {
+            if (isBusy) return;
+            setStep(target);
+          }}
+        />
+      )}
 
-          <ProgressStepper currentStep={currentStep} />
-
-          <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 relative z-10">
-            {/* Error Alert */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+        {activePage === 'history' ? (
+          <HistoryView
+            onDraftTakedown={(match, docType) =>
+              setTakedownTarget({ match, documentType: docType })
+            }
+          />
+        ) : (
+          <>
             {errorMsg && (
-              <div
-                role="alert"
-                className="mb-6 p-4 bg-red-50 border border-red-200 text-red-800 rounded-xl flex items-center justify-between text-xs shadow-sm"
-              >
-                <div className="flex items-center space-x-2.5">
-                  <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0" aria-hidden="true" />
-                  <span className="font-medium">{errorMsg}</span>
-                </div>
-                <button
-                  onClick={() => setErrorMsg(null)}
-                  aria-label="Dismiss error message"
-                  className="font-bold text-red-500 hover:text-red-700 px-2 py-1 rounded"
-                >
-                  ✕
-                </button>
+              <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center space-x-2.5">
+                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                <span>{errorMsg}</span>
               </div>
             )}
 
-            {/* HUD Loading Overlay */}
-            {isLoading && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="p-8 text-center my-12 max-w-md mx-auto shadow-xl rounded-2xl bg-white border border-slate-200 relative overflow-hidden"
-              >
-                <div className="absolute inset-0 bg-[#1DB954]/5 animate-pulse" />
-                <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 mx-auto flex items-center justify-center text-[#169c46] mb-4 shadow-sm relative">
-                  <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
-                  <div className="absolute inset-0 rounded-full ring-2 ring-[#1DB954]/40 animate-ping opacity-25" />
+            {/* STEP 1: UPLOAD */}
+            {step === 'UPLOAD' && (
+              <div className="max-w-xl mx-auto mt-6">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 space-y-6">
+                  <div>
+                    <h1 className="text-xl font-semibold text-navy-900">
+                      Upload document
+                    </h1>
+                    <p className="text-sm text-slate-600 mt-1">
+                      Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
+                    </p>
+                  </div>
+
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragging(false);
+                      const file = e.dataTransfer.files?.[0];
+                      if (file) handleUploadFile(file);
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition ${
+                      isDragging
+                        ? 'border-navy-900 bg-slate-100'
+                        : 'border-slate-300 bg-slate-50 hover:border-navy-600 hover:bg-slate-100/70'
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUploadFile(file);
+                      }}
+                    />
+                    <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-medium text-navy-900">
+                      Drop document image here, or click to browse
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1.5">
+                      JPG or PNG, up to 10 MB
+                    </p>
+                  </div>
                 </div>
-                <p className="font-extrabold text-base text-slate-900 tracking-tight">{loadingMsg}</p>
-                <p className="text-xs text-slate-500 mt-2 font-mono">
-                  Executing SafeShare Closed-Loop Verification Engine...
+              </div>
+            )}
+
+            {/* STEP 2: DETECTING */}
+            {step === 'DETECT' && (
+              <div className="max-w-lg mx-auto mt-10 bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
+                <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
+                <h2 className="text-base font-semibold text-navy-900">
+                  Classifying document and detecting fields
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Validating Indian ID formats and citing printed field labels.
                 </p>
-                <div className="mt-4 pt-3 border-t border-slate-200 flex items-center justify-center space-x-2 text-[10px] font-mono text-[#169c46]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#1DB954] animate-pulse" />
-                  <span>NIST SP 800-88 &bull; DPDP ACT 2023 COMPLIANT</span>
-                </div>
               </div>
             )}
 
-            {!isLoading && (
-              <>
-                {/* STEP 1: MODERN HERO & INGESTION HUB */}
-                {currentStep === 'UPLOAD' && (
-                  <div className="space-y-10">
-                    {/* Professional Header */}
-                    <div className="text-center space-y-2 pt-2 max-w-2xl mx-auto">
-                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-                        Image Privacy & Sensitive Data Anonymization
-                      </h1>
-                      <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto">
-                        Securely detect, mask, and redact sensitive personal information from your documents and photographs.
+            {/* STEP 3: DETECTED + MASK */}
+            {step === 'MASK' && (
+              <div className="space-y-6">
+                {/* Document Type Banner */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center space-x-2.5">
+                      <h2 className="text-lg font-semibold text-navy-900">
+                        Detected: {documentType}
+                      </h2>
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                        {fields.length} fields found
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Review boxes, adjust or draw missing regions on the image, then mask and verify.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => runMaskAndVerify(false)}
+                      className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-navy-900 hover:bg-slate-50 transition"
+                    >
+                      Mask selected ({fields.filter((f) => f.masked).length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => runMaskAndVerify(true)}
+                      className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center space-x-1.5 transition"
+                    >
+                      <span>Mask all</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  {/* Left: Interactive Canvas */}
+                  <div className="lg:col-span-7">
+                    <MaskCanvas
+                      imageUrl={originalUrl}
+                      maskedPreviewUrl={maskedDataUrl}
+                      fields={fields}
+                      selectedFieldId={selectedFieldId}
+                      onSelectField={setSelectedFieldId}
+                      onUpdateBox={handleUpdateBox}
+                      onRemoveBox={handleRemoveBox}
+                      onAddManualBox={handleAddManualBox}
+                      editable={true}
+                    />
+                  </div>
+
+                  {/* Right: Field Checklist & Mask Options */}
+                  <div className="lg:col-span-5 space-y-4">
+                    {/* Mask Style Control Card */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+                      <label className="block text-xs font-semibold text-navy-900 uppercase tracking-wide">
+                        Masking method (all fields)
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'black', label: 'Solid black box' },
+                            { id: 'blur', label: 'Blur' },
+                            { id: 'pixelate', label: 'Pixelate' },
+                          ] as { id: MaskMethod; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleGlobalMethodChange(opt.id)}
+                            className={`px-2.5 py-2 rounded-lg text-xs font-medium border transition ${
+                              globalMethod === opt.id
+                                ? 'bg-navy-900 text-white border-navy-900'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        Solid black box is the safest — blur and pixelate can sometimes leave partial shapes.
                       </p>
                     </div>
 
-                    {/* Drag & Drop File Upload Zone */}
-                    <div className="max-w-3xl mx-auto space-y-4">
-                      <div className="p-8 sm:p-10 bg-white border-2 border-dashed border-slate-300 hover:border-[#1DB954] rounded-2xl transition duration-300 text-center group focus-within:ring-2 focus-within:ring-[#1DB954] relative overflow-hidden shadow-sm">
-                        <input
-                          type="file"
-                          id="fileInput"
-                          aria-label="Upload target image file"
-                          accept="image/png,image/jpeg,image/webp,image/jpg"
-                          onChange={(e) => {
-                            if (e.target.files && e.target.files[0]) {
-                              handleFileUpload(e.target.files[0]);
-                            }
-                          }}
-                          className="sr-only"
-                        />
-                        <label
-                          htmlFor="fileInput"
-                          className="cursor-pointer block space-y-4 focus:outline-none"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              document.getElementById('fileInput')?.click();
-                            }
-                          }}
-                        >
-                          <div className="w-16 h-16 rounded-full bg-emerald-50 group-hover:bg-emerald-100 text-[#169c46] mx-auto flex items-center justify-center border border-emerald-200 transition group-hover:scale-105 duration-300 shadow-sm">
-                            <Upload className="w-7 h-7" aria-hidden="true" />
-                          </div>
-                          <div>
-                            <span className="font-bold text-base text-slate-900 block">
-                              Click to upload or drag & drop confidential image
-                            </span>
-                            <span className="text-xs text-slate-500 mt-1 block">
-                              PNG, JPEG, WebP (up to 20MB) &bull; Keyboard accessible (Enter / Space)
-                            </span>
-                          </div>
-                        </label>
-                      </div>
-
-                      {/* DPDP Act Explicit Consent Notice */}
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-                        <label className="flex items-start space-x-3 cursor-pointer text-xs">
-                          <input
-                            type="checkbox"
-                            checked={uploadConsentAgreed}
-                            onChange={(e) => setUploadConsentAgreed(e.target.checked)}
-                            className="mt-0.5 rounded border-slate-300 bg-white text-[#1DB954] accent-[#1DB954] focus:ring-[#1DB954] w-4 h-4 cursor-pointer"
-                          />
-                          <span className="text-slate-600 leading-normal">
-                            <strong className="text-slate-900">Explicit Processing Authorization:</strong> I consent to SafeShare processing this file solely for privacy inspection, redaction testing, and exposure lookup under the{' '}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setActiveLegalModal('privacy');
-                              }}
-                              className="text-[#169c46] hover:text-emerald-700 underline font-semibold focus:outline-none"
+                    {/* Field List */}
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-200 max-h-[500px] overflow-y-auto">
+                      {fields.length === 0 ? (
+                        <div className="p-6 text-center text-sm text-slate-500">
+                          No fields detected. Use &ldquo;Draw manual box&rdquo; on the image to select areas to mask.
+                        </div>
+                      ) : (
+                        fields.map((field) => {
+                          const isSelected = field.id === selectedFieldId;
+                          return (
+                            <div
+                              key={field.id}
+                              onClick={() => setSelectedFieldId(field.id)}
+                              className={`p-4 cursor-pointer transition space-y-2 ${
+                                isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+                              }`}
                             >
-                              Privacy Policy (DPDP Act 2023)
-                            </button>{' '}
-                            and{' '}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setActiveLegalModal('terms');
-                              }}
-                              className="text-[#169c46] hover:text-emerald-700 underline font-semibold focus:outline-none"
-                            >
-                              Terms of Service
-                            </button>. All uploaded media is cryptographically purged within 24 hours.
-                          </span>
-                        </label>
-                      </div>
-                    </div>
+                              <div className="flex items-start justify-between gap-2">
+                                <label
+                                  className="flex items-start space-x-2.5 cursor-pointer"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={field.masked}
+                                    onChange={() => handleToggleMask(field.id)}
+                                    className="mt-0.5 rounded border-slate-300 text-navy-900 focus:ring-navy-900"
+                                  />
+                                  <div>
+                                    <span className="text-sm font-medium text-navy-900 block">
+                                      {field.category}
+                                    </span>
+                                    <span className="text-xs text-slate-500 block">
+                                      Printed label: {field.printed_label}
+                                    </span>
+                                  </div>
+                                </label>
 
-                    {/* Key Architectural Pillars */}
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 max-w-5xl mx-auto pt-4">
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 transition space-y-1.5 shadow-sm">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-200 text-[#169c46] flex items-center justify-center mb-2">
-                          <ShieldCheck className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-xs text-slate-900">Multi-Modal Ingestion</h4>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          Combines Windows Media OCR with HSV saturation passport photo contours and QR scanners.
-                        </p>
-                      </div>
+                                <div className="flex items-center space-x-1.5 flex-shrink-0">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                      field.format_status === 'Format verified'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : field.format_status === 'Needs review'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                    }`}
+                                  >
+                                    {field.format_status}
+                                  </span>
 
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 transition space-y-1.5 shadow-sm">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-200 text-[#169c46] flex items-center justify-center mb-2">
-                          <Lock className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-xs text-slate-900">Defensive Re-Analysis</h4>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          Closed-loop multi-scale OCR attack simulation eliminates boundary edge residual leaks.
-                        </p>
-                      </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveBox(field.id);
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                    title="Remove field"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
 
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 transition space-y-1.5 shadow-sm">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-200 text-[#169c46] flex items-center justify-center mb-2">
-                          <Globe className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-xs text-slate-900">Digital Exposure Recon</h4>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          Searches public sources and cross-verifies visual embeddings with cryptographic hash seals.
-                        </p>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-white border border-slate-200 hover:border-slate-300 transition space-y-1.5 shadow-sm">
-                        <div className="w-8 h-8 rounded-full bg-emerald-50 border border-emerald-200 text-[#169c46] flex items-center justify-center mb-2">
-                          <Scale className="w-4 h-4" />
-                        </div>
-                        <h4 className="font-bold text-xs text-slate-900">DPDP 2023 Takedowns</h4>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
-                          Pre-compiled Section 12 erasure notices for swift remediation against unauthorized data fiduciaries.
-                        </p>
-                      </div>
+                              <div className="flex items-center justify-between pl-6 pt-1 text-xs">
+                                <span className="text-slate-500 font-mono">
+                                  {field.redacted_preview}
+                                </span>
+                                <select
+                                  value={field.mask_method}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) =>
+                                    handleFieldMethodChange(field.id, e.target.value as MaskMethod)
+                                  }
+                                  className="border border-slate-300 rounded px-2 py-1 text-xs bg-white text-slate-700"
+                                >
+                                  <option value="black">Solid black box</option>
+                                  <option value="blur">Blur</option>
+                                  <option value="pixelate">Pixelate</option>
+                                </select>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
                   </div>
-                )}
+                </div>
+              </div>
+            )}
 
-                {/* STEP 2: ANALYZE */}
-                {currentStep === 'ANALYZE' && scan && (
+            {/* STEP 4: VERIFY (IN-BROWSER OCR ATTACK TEST) */}
+            {step === 'VERIFY' && (
+              <div className="space-y-6">
+                {isBusy ? (
+                  <div className="max-w-lg mx-auto mt-10 bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
+                    <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
+                    <h2 className="text-base font-semibold text-navy-900">
+                      Running browser OCR attack test
+                    </h2>
+                    <p className="text-sm text-slate-600">
+                      {verifyProgress || 'Reading masked regions to ensure zero characters can be recovered.'}
+                    </p>
+                  </div>
+                ) : (
                   <div className="space-y-6">
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
-                      <div>
-                        <h2 className="text-xl font-bold text-slate-900 tracking-tight">AI Privacy Risk Scan Results</h2>
-                        <p className="text-xs text-slate-600 mt-0.5">
-                          File: <strong className="text-slate-900">{scan.original_filename}</strong> &bull; Risk Score:{' '}
-                          <strong className="text-red-600">{scan.risk_score || 'CRITICAL'}</strong>
-                        </p>
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center space-x-3">
+                        <div
+                          className={`w-10 h-10 rounded-lg flex items-center justify-center border ${
+                            failedCount === 0
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              : 'bg-amber-50 border-amber-200 text-amber-700'
+                          }`}
+                        >
+                          <ShieldCheck className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h2 className="text-base font-semibold text-navy-900">
+                            {failedCount === 0
+                              ? `OCR attack test passed (${passedCount}/${maskedResults.length} masked fields verified)`
+                              : `Verification needs attention (${failedCount} field failed)`}
+                          </h2>
+                          <p className="text-xs text-slate-600">
+                            Verified directly in your browser using contrast-enhanced Tesseract OCR.
+                          </p>
+                        </div>
                       </div>
-                      <button
-                        onClick={() => setCurrentStep('CONSENT')}
-                        className="bg-[#1DB954] hover:bg-[#1ED760] text-black font-bold text-xs py-2.5 px-5 rounded-full shadow-lg shadow-[#1DB954]/25 hover:scale-105 flex items-center space-x-2 transition"
-                      >
-                        <span>Proceed to Consent Directive</span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                      </button>
+
+                      <div className="flex items-center space-x-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setStep('MASK')}
+                          className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5"
+                        >
+                          <RotateCcw className="w-4 h-4" />
+                          <span>Adjust masks</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStep('DOWNLOAD');
+                            setMaxStepIdx((prev) => Math.max(prev, 4));
+                          }}
+                          className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center space-x-1.5"
+                        >
+                          <span>Proceed to Download</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                      <div className="lg:col-span-7 flex justify-center">
-                        <ImageCanvas
-                          imageUrl={resolveBackendUrl(scan.original_image_url)}
-                          findings={findings}
-                          selectedFindingId={selectedFindingId}
-                          onSelectFinding={setSelectedFindingId}
-                          onDeleteFinding={handleDeleteFinding}
-                          onAddFinding={handleAddCustomFinding}
-                          showBoxes={true}
-                        />
+                      <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
+                          Masked image preview
+                        </p>
+                        {maskedDataUrl && (
+                          <img
+                            src={maskedDataUrl}
+                            alt="Masked document"
+                            className="w-full max-h-[500px] object-contain rounded-lg border border-slate-200 bg-slate-50"
+                          />
+                        )}
                       </div>
-                      <div className="lg:col-span-5">
-                        <div className="mb-2.5 font-mono text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                          <span>Detected Findings ({findings.length})</span>
-                          <span className="text-[10px] text-[#169c46] font-semibold">Click to locate on canvas</span>
+
+                      <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-slate-200">
+                          <h3 className="text-sm font-semibold text-navy-900">
+                            Attack test result per field
+                          </h3>
                         </div>
-                        <FindingsPanel
-                          findings={findings}
-                          selectedFindingId={selectedFindingId}
-                          onSelectFinding={setSelectedFindingId}
-                          onDeleteFinding={handleDeleteFinding}
-                        />
+                        <div className="divide-y divide-slate-200 max-h-[500px] overflow-y-auto">
+                          {verifyResults.map((res) => (
+                            <div key={res.field_id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-medium text-navy-900">{res.category}</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{res.detail}</p>
+                              </div>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-medium border flex-shrink-0 ${
+                                  res.status === 'PASS'
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                    : res.status === 'FAIL'
+                                    ? 'bg-red-50 text-red-800 border-red-200'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                }`}
+                              >
+                                {res.status === 'PASS'
+                                  ? 'Pass'
+                                  : res.status === 'FAIL'
+                                  ? 'Fail'
+                                  : 'Unmasked'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
                 )}
-
-                {/* STEP 3: CONSENT */}
-                {currentStep === 'CONSENT' && (
-                  <div className="space-y-6">
-                    <ConsentView findings={findings} onConsentChoice={handleConsentChoice} />
-                  </div>
-                )}
-
-                {/* STEP 4: DEFENSE & VERIFICATION */}
-                {currentStep === 'PROTECT' && scan && (
-                  <div className="space-y-6">
-                    <ProtectionWorkspace
-                      originalImageUrl={resolveBackendUrl(scan.original_image_url)}
-                      protectedImageUrl={resolveBackendUrl(scan.protected_image_url || verificationResult?.protected_image_url)}
-                      findings={findings}
-                      verificationResult={verificationResult}
-                      isVerifying={isLoading}
-                      onReverify={(m, s) => runProtectionAndVerification(scan.scan_id, m, s)}
-                      onProceedToExposure={handleStartExposureSearch}
-                    />
-                  </div>
-                )}
-
-                {/* STEP 5: EXPOSURE RECON */}
-                {currentStep === 'EXPOSURE' && (
-                  <div className="space-y-6">
-                    <ExposureResultsView
-                      exposures={exposures}
-                      onOpenRemovalModal={setSelectedExposureForModal}
-                      onProceedToReport={handleGenerateFinalReport}
-                    />
-                  </div>
-                )}
-
-                {/* STEP 6: VERIFIED REPORT ARTIFACTS */}
-                {currentStep === 'COMPLETE' && scan && (
-                  <div className="space-y-6">
-                    <FinalResultsView scan={scan} onNewScan={handleReset} />
-                  </div>
-                )}
-              </>
+              </div>
             )}
 
-            {/* Removal Request Modal */}
-            {selectedExposureForModal && (
-              <RemovalRequestModal
-                exposure={selectedExposureForModal}
-                onClose={() => setSelectedExposureForModal(null)}
-                onSubmitted={async () => {
-                  if (scan) {
-                    try {
-                      const refreshed = await scansApi.getExposures(scan.scan_id);
-                      setExposures(refreshed);
-                    } catch (e) {
-                      console.error('Failed to refresh exposures', e);
-                    }
-                  }
-                }}
+            {/* STEP 5: DOWNLOAD */}
+            {step === 'DOWNLOAD' && (
+              <div className="max-w-3xl mx-auto space-y-6">
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+                    <div>
+                      <h2 className="text-xl font-semibold text-navy-900">
+                        Ready to download
+                      </h2>
+                      <p className="text-sm text-slate-600 mt-1">
+                        Document type: <strong className="text-navy-900">{documentType}</strong> · {passedCount}/{maskedResults.length} masked regions passed OCR attack verification.
+                      </p>
+                    </div>
+                    {historySaved && (
+                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Metadata saved to History</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-navy-900">Protected PNG</h3>
+                        <p className="text-xs text-slate-600 mt-1">
+                          Clean PNG exported directly from your browser canvas with selected masks baked into pixels.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadProtectedPng}
+                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center justify-center space-x-2 transition"
+                      >
+                        <Download className="w-4 h-4" />
+                        <span>Download Protected PNG</span>
+                      </button>
+                    </div>
+
+                    <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-navy-900">Audit Report PDF</h3>
+                        <p className="text-xs text-slate-600 mt-1">
+                          One-page compliance report showing document type, format checks, masks applied, and OCR results. Never contains raw sensitive values.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleDownloadAuditPdf}
+                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium border border-slate-300 bg-white hover:bg-slate-100 text-navy-900 flex items-center justify-center space-x-2 transition"
+                      >
+                        <FileText className="w-4 h-4" />
+                        <span>Download Audit PDF</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Optional Step 6 Trigger */}
+                  <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium text-navy-900">
+                        Want to check if this ID is already exposed online?
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Optional step 6: run a reverse image check via SerpApi Google Lens or manual links.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep('ONLINE_CHECK');
+                        setMaxStepIdx(Math.max(stepIndexMap.ONLINE_CHECK, maxStepIdx));
+                      }}
+                      className="px-4 py-2 rounded-lg text-sm font-medium border border-navy-900 text-navy-900 hover:bg-navy-50 flex items-center space-x-2 transition"
+                    >
+                      <Search className="w-4 h-4" />
+                      <span>Online Check (Optional)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 6: ONLINE CHECK (OPTIONAL) */}
+            {step === 'ONLINE_CHECK' && (
+              <OnlineCheckView
+                imageHash={imageHash}
+                documentType={documentType}
+                originalFile={originalFile}
+                initialMatches={onlineMatches}
+                onMatchesUpdated={setOnlineMatches}
+                onDraftTakedown={(match) =>
+                  setTakedownTarget({ match, documentType })
+                }
+                onBack={() => setStep('DOWNLOAD')}
               />
             )}
+          </>
+        )}
+      </main>
 
-            {/* Legal Policies Modal */}
-            <LegalModal
-              modalType={activeLegalModal}
-              onClose={() => setActiveLegalModal(null)}
-            />
-          </main>
-
-      {/* Cookie & Telemetry Banner */}
-      <CookieBanner onOpenPolicy={(t) => setActiveLegalModal(t)} />
-
-      {/* Institutional Footer */}
-      <footer className="bg-white border-t border-slate-200 py-6 px-4 sm:px-6 lg:px-8 text-xs text-slate-600 mt-auto">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="space-y-1 text-center md:text-left">
-            <p className="font-semibold text-slate-900">
-              SafeShare: Verification-Driven Image Privacy Risk, Protection, and Exposure Management System
-            </p>
-            <p className="text-[11px] text-slate-500">
-              Department of Artificial Intelligence and Machine Learning &bull; BMS Institute of Technology and Management &bull; Bengaluru, India
-            </p>
-          </div>
-          <div className="flex items-center space-x-4 text-[11px] text-slate-500">
-            <span>DPDP Act 2023 Compliant</span>
-            <span>&bull;</span>
-            <span>NIST SP 800-88</span>
-            <span>&bull;</span>
-            <span>24h Auto-Purge</span>
-          </div>
-        </div>
-      </footer>
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      {takedownTarget && (
+        <TakedownModal
+          match={takedownTarget.match}
+          documentType={takedownTarget.documentType}
+          onClose={() => setTakedownTarget(null)}
+        />
+      )}
     </div>
   );
 };
 
 export default App;
-

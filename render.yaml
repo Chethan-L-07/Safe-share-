@@ -7,10 +7,12 @@ services:
     plan: free
     healthCheckPath: /health
     envVars:
+      - key: OPENAI_API_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: VLM_ENABLED
-        value: "true"
+      - key: SERPAPI_API_KEY
+        sync: false
       - key: STORAGE_BACKEND
         value: "local"
       - key: CORS_ORIGIN_REGEX

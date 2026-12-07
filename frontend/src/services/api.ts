@@ -1,5 +1,10 @@
 import axios from 'axios';
-import { Scan, Finding, VerificationResult, Exposure, RemovalRequest } from '../types';
+import {
+  AISettingsState,
+  DetectResponse,
+  HistoryRecord,
+  OnlineMatch,
+} from '../types';
 
 function normalizeOrigin(raw?: string | null): string {
   if (!raw) return '';
@@ -16,7 +21,7 @@ export function getApiOrigin(): string {
         try {
           window.sessionStorage.setItem('safeshare_api_origin', normalized);
         } catch {
-          // Ignore storage errors in restricted contexts
+          // Ignore restricted storage errors
         }
         return normalized;
       }
@@ -25,22 +30,14 @@ export function getApiOrigin(): string {
       const saved = window.sessionStorage.getItem('safeshare_api_origin');
       if (saved) return normalizeOrigin(saved);
     } catch {
-      // Ignore storage errors in restricted contexts
+      // Ignore restricted storage errors
     }
   }
   return normalizeOrigin(import.meta.env.VITE_API_URL);
 }
 
-export function resolveBackendUrl(path?: string | null): string {
-  if (!path) return '';
-  if (/^(https?:|data:|blob:)/i.test(path)) return path;
-  const origin = getApiOrigin();
-  if (!origin) return path;
-  return `${origin}${path.startsWith('/') ? '' : '/'}${path}`;
-}
-
 const API_ORIGIN = getApiOrigin();
-const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api/v2` : '/api/v2';
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
@@ -49,101 +46,83 @@ export const apiClient = axios.create({
   },
 });
 
-export const scansApi = {
-  uploadImage: async (file: File): Promise<{ scan_id: string; original_image_url: string; original_filename: string; width: number; height: number }> => {
+export const safeshareApi = {
+  detectDocument: async (file: File): Promise<DetectResponse> => {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await apiClient.post('/scans', formData, {
+    const res = await apiClient.post<DetectResponse>('/detect', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return res.data;
   },
 
-  loadSampleDocument: async (sampleType: string): Promise<{ scan_id: string; original_image_url: string; original_filename: string; width: number; height: number }> => {
-    const res = await apiClient.post(`/scans/sample/${sampleType}`);
+  getSettings: async (): Promise<AISettingsState> => {
+    const res = await apiClient.get<AISettingsState>('/settings');
     return res.data;
   },
 
-  getScan: async (scanId: string): Promise<Scan> => {
-
-    const res = await apiClient.get(`/scans/${scanId}`);
-    return res.data;
-  },
-
-  analyzeImage: async (scanId: string): Promise<Finding[]> => {
-    const res = await apiClient.post(`/scans/${scanId}/analyze`);
-    return res.data;
-  },
-
-  submitConsent: async (scanId: string, decision: string, selectedFindingIds?: string[], customFindings?: Finding[]): Promise<Scan> => {
-    const res = await apiClient.post(`/scans/${scanId}/consent`, {
-      decision,
-      selected_finding_ids: selectedFindingIds || [],
-      custom_findings: customFindings || [],
+  updateSettings: async (geminiFallbackEnabled: boolean): Promise<AISettingsState> => {
+    const res = await apiClient.patch<AISettingsState>('/settings', {
+      gemini_fallback_enabled: geminiFallbackEnabled,
     });
     return res.data;
   },
 
-  protectAndVerify: async (scanId: string, defaultMethod = 'ADAPTIVE', defaultStrength = 'HIGH'): Promise<VerificationResult> => {
-    const res = await apiClient.post(`/scans/${scanId}/protect`, {
-      default_method: defaultMethod,
-      default_strength: defaultStrength,
+  getHistory: async (): Promise<HistoryRecord[]> => {
+    const res = await apiClient.get<HistoryRecord[]>('/history');
+    return res.data;
+  },
+
+  saveHistory: async (payload: {
+    image_hash: string;
+    filename: string;
+    document_type: string;
+    provider_used: string;
+    fields: {
+      id: string;
+      category: string;
+      printed_label: string;
+      format_status: string;
+      masked: boolean;
+      mask_method: string;
+      verify_status: string;
+    }[];
+    verify_status: string;
+    verify_passed: number;
+    verify_total: number;
+  }): Promise<{ id: string; status: string }> => {
+    const res = await apiClient.post('/history', payload);
+    return res.data;
+  },
+
+  deleteHistory: async (id: string): Promise<void> => {
+    await apiClient.delete(`/history/${id}`);
+  },
+
+  checkOnline: async (params: {
+    imageHash: string;
+    documentType: string;
+    publicImageUrl?: string;
+    file?: File | null;
+  }): Promise<{
+    image_hash: string;
+    cached: boolean;
+    requires_public_url?: boolean;
+    message?: string;
+    matches: OnlineMatch[];
+  }> => {
+    const formData = new FormData();
+    formData.append('image_hash', params.imageHash);
+    formData.append('document_type', params.documentType);
+    if (params.publicImageUrl) {
+      formData.append('public_image_url', params.publicImageUrl);
+    }
+    if (params.file) {
+      formData.append('file', params.file);
+    }
+    const res = await apiClient.post('/online-check', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
     });
-    return res.data;
-  },
-
-  discoverExposure: async (scanId: string): Promise<Exposure[]> => {
-    const res = await apiClient.post(`/scans/${scanId}/exposure-search`);
-    return res.data;
-  },
-
-  getExposures: async (scanId: string): Promise<Exposure[]> => {
-    const res = await apiClient.get(`/scans/${scanId}/exposures`);
-    return res.data;
-  },
-
-  createRemovalRequest: async (exposureId: string, templateType: string, recipientEmail?: string, notes?: string): Promise<RemovalRequest> => {
-    const res = await apiClient.post(`/exposures/${exposureId}/removal-request`, {
-      template_type: templateType,
-      recipient_email: recipientEmail,
-      notes: notes,
-    });
-    return res.data;
-  },
-
-  updateRemovalRequest: async (requestId: string, status: string, notes?: string): Promise<RemovalRequest> => {
-    const res = await apiClient.patch(`/removal-requests/${requestId}`, {
-      status,
-      notes,
-    });
-    return res.data;
-  },
-
-  generateReport: async (scanId: string): Promise<{ scan_id: string; pdf_report_url: string }> => {
-    const res = await apiClient.post(`/scans/${scanId}/generate-report`);
     return res.data;
   },
 };
-
-export const benchmarkApi = {
-  getLiteratureSummary: async (): Promise<any> => {
-    const res = await apiClient.get('/benchmark/literature-summary');
-    return res.data;
-  },
-
-  getLatestBenchmark: async (): Promise<any> => {
-    const res = await apiClient.get('/benchmark/latest');
-    return res.data;
-  },
-
-  runBenchmark: async (sampleCount: number = 5): Promise<any> => {
-    const res = await apiClient.post('/benchmark/run', { sample_count: sampleCount });
-    return res.data;
-  },
-
-  generateDataset: async (count: number = 10, addNoise: boolean = true): Promise<any> => {
-    const res = await apiClient.post('/benchmark/generate-dataset', { count, add_noise: addNoise });
-    return res.data;
-  },
-};
-

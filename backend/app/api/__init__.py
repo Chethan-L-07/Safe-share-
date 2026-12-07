@@ -9,6 +9,7 @@ from app.api.remediation import router as remediation_router
 from app.api.reports import router as reports_router
 from app.api.storage_serve import router as storage_router
 from app.api.benchmark import router as benchmark_router
+from app.api.safeshare_v2 import router as safeshare_v2_router
 
 api_router = APIRouter()
 api_router.include_router(scans_router)
@@ -21,4 +22,5 @@ api_router.include_router(remediation_router)
 api_router.include_router(reports_router)
 api_router.include_router(storage_router)
 api_router.include_router(benchmark_router)
+api_router.include_router(safeshare_v2_router)
 

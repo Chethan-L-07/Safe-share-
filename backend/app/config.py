@@ -22,8 +22,12 @@ class Settings(BaseSettings):
     USE_GPU: bool = True
     YOLO_MODEL_PATH: str = "models/yolo/best.pt"
     VLM_ENABLED: bool = True
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    SERPAPI_API_KEY: str = ""
+    PUBLIC_BASE_URL: str = ""
 
     ENABLE_GOOGLE_SEARCH: bool = False
     GOOGLE_API_KEY: str = ""
