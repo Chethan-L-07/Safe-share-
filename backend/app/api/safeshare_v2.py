@@ -1,9 +1,11 @@
 import hashlib
+import io
 import secrets
 import time
 from typing import Dict, Any, List, Optional
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request, Response
+from PIL import Image
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -193,6 +195,30 @@ def serve_ephemeral_lens_image(token: str):
     return Response(content=entry["bytes"], media_type=entry["mime_type"])
 
 
+def _prepare_serpapi_jpeg(file_bytes: bytes, max_bytes: int = 470_000) -> bytes:
+    """Compress uploaded image strictly in memory to <= 470 KB JPEG for SerpApi Image API (500 KB limit)."""
+    img = Image.open(io.BytesIO(file_bytes))
+    if img.mode not in ("RGB", "L"):
+        img = img.convert("RGB")
+
+    out = file_bytes
+    for max_dim in (1200, 900, 700, 500):
+        candidate = img
+        if max(candidate.size) > max_dim:
+            scale = max_dim / float(max(candidate.size))
+            candidate = candidate.resize(
+                (max(1, int(candidate.width * scale)), max(1, int(candidate.height * scale))),
+                Image.Resampling.LANCZOS,
+            )
+        for quality in (85, 72, 60, 48):
+            buf = io.BytesIO()
+            candidate.save(buf, format="JPEG", quality=quality)
+            out = buf.getvalue()
+            if len(out) <= max_bytes:
+                return out
+    return out
+
+
 @router.post("/online-check")
 async def check_online_exposure(
     request: Request,
@@ -203,14 +229,11 @@ async def check_online_exposure(
     db: Session = Depends(get_db),
 ):
     file_bytes = None
-    mime_type = "image/jpeg"
 
     if file is not None:
         file_bytes = await file.read()
-        if file_bytes:
-            mime_type = file.content_type or "image/jpeg"
-            if not image_hash:
-                image_hash = hashlib.sha256(file_bytes).hexdigest()
+        if file_bytes and not image_hash:
+            image_hash = hashlib.sha256(file_bytes).hexdigest()
 
     if not image_hash and public_image_url:
         image_hash = hashlib.sha256(public_image_url.strip().encode("utf-8")).hexdigest()
@@ -236,73 +259,65 @@ async def check_online_exposure(
             detail="SERPAPI_API_KEY is not configured on the server.",
         )
 
-    # 3. Resolve a publicly reachable URL for SerpApi Google Lens
+    # 3. Call SerpApi Google Lens API using public URL OR native SerpApi /image upload (works on localhost)
     target_url = (public_image_url or "").strip()
-    token_created = None
 
-    if not target_url:
-        if not file_bytes:
-            raise HTTPException(status_code=400, detail="Upload an image or enter a public image URL.")
-
-        base_url = (settings.PUBLIC_BASE_URL or str(request.base_url)).rstrip("/")
-        hostname = (request.url.hostname or "").lower()
-        is_local = hostname in {"localhost", "127.0.0.1", "0.0.0.0"} and not settings.PUBLIC_BASE_URL
-
-        if is_local:
-            return {
-                "image_hash": image_hash,
-                "cached": False,
-                "requires_public_url": True,
-                "message": (
-                    "SerpApi Google Lens requires a public image URL. Running locally on localhost prevents "
-                    "SerpApi from fetching the browser image directly. Paste a public URL, deploy the backend, "
-                    "or use the Google Lens / TinEye manual buttons below."
-                ),
-                "matches": [],
-            }
-
-        _cleanup_ephemeral()
-        token_created = secrets.token_urlsafe(24)
-        _EPHEMERAL_RAM_STORE[token_created] = {
-            "bytes": file_bytes,
-            "mime_type": mime_type,
-            "expires_at": time.time() + 90,
-        }
-        target_url = f"{base_url}/api/v2/ephemeral-lens/{token_created}"
-
-    # 4. Call SerpApi Google Lens API
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
+            lens_params: Dict[str, str] = {
+                "engine": "google_lens",
+                "type": "all",
+                "api_key": serpapi_key,
+            }
+
+            if target_url:
+                lens_params["url"] = target_url
+            elif file_bytes:
+                upload_jpeg = _prepare_serpapi_jpeg(file_bytes)
+                img_resp = await client.post(
+                    "https://serpapi.com/image",
+                    files={"image": ("document.jpg", upload_jpeg, "image/jpeg")},
+                    data={"api_key": serpapi_key},
+                )
+                img_resp.raise_for_status()
+                img_id = img_resp.json().get("image_id")
+                if not img_id:
+                    raise HTTPException(status_code=502, detail="SerpApi /image upload did not return an image_id.")
+                lens_params["image_id"] = img_id
+            else:
+                raise HTTPException(status_code=400, detail="Upload an image or enter a public image URL.")
+
             resp = await client.get(
                 "https://serpapi.com/search.json",
-                params={
-                    "engine": "google_lens",
-                    "url": target_url,
-                    "type": "all",
-                    "api_key": serpapi_key,
-                },
+                params=lens_params,
             )
             resp.raise_for_status()
             data = resp.json()
+    except HTTPException:
+        raise
     except httpx.HTTPStatusError as exc:
         raise HTTPException(status_code=502, detail=f"SerpApi error: {exc.response.text[:200]}")
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Failed to query SerpApi: {str(exc)}")
     finally:
-        if token_created:
-            _EPHEMERAL_RAM_STORE.pop(token_created, None)
+        del file_bytes
 
-    raw_matches = data.get("exact_matches") or data.get("visual_matches") or []
+    combined_raw = []
+    seen_links = set()
+    for bucket in (data.get("exact_matches") or [], data.get("visual_matches") or []):
+        for item in bucket:
+            link = item.get("link")
+            if link and link not in seen_links:
+                seen_links.add(link)
+                combined_raw.append(item)
+
     matches: List[Dict[str, Any]] = []
-    for idx, item in enumerate(raw_matches[:20], start=1):
-        link = item.get("link")
-        if not link:
-            continue
+    for idx, item in enumerate(combined_raw[:20], start=1):
         matches.append({
             "position": idx,
             "title": item.get("title") or item.get("source") or "Matching webpage",
             "source": item.get("source") or "",
-            "link": link,
+            "link": item["link"],
             "thumbnail": item.get("thumbnail") or "",
         })
 

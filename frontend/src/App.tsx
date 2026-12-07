@@ -824,14 +824,14 @@ export const App: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Optional Step 6 Trigger */}
+                  {/* Step 6: Online Check */}
                   <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-medium text-navy-900">
-                        Want to check if this ID is already exposed online?
+                        Check if this document is exposed online
                       </p>
                       <p className="text-xs text-slate-500">
-                        Optional step 6: run a reverse image check via SerpApi Google Lens or manual links.
+                        Run a reverse image check via SerpApi Google Lens or manual links and draft takedown emails.
                       </p>
                     </div>
                     <button
@@ -843,7 +843,7 @@ export const App: React.FC = () => {
                       className="px-4 py-2 rounded-lg text-sm font-medium border border-navy-900 text-navy-900 hover:bg-navy-50 flex items-center space-x-2 transition"
                     >
                       <Search className="w-4 h-4" />
-                      <span>Online Check (Optional)</span>
+                      <span>Online Check</span>
                     </button>
                   </div>
                 </div>

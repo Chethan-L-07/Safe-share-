@@ -14,7 +14,7 @@ const STEPS: { key: StepKey; label: string; optional?: boolean }[] = [
   { key: 'MASK', label: 'Mask' },
   { key: 'VERIFY', label: 'Verify' },
   { key: 'DOWNLOAD', label: 'Download' },
-  { key: 'ONLINE_CHECK', label: 'Online Check (Optional)', optional: true },
+  { key: 'ONLINE_CHECK', label: 'Online Check' },
 ];
 
 export const StepBar: React.FC<StepBarProps> = ({

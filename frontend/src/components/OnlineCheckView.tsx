@@ -70,7 +70,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
             <h2 className="text-lg font-semibold text-navy-900">
-              Online check (Optional)
+              Online check
             </h2>
             <p className="text-sm text-slate-600 mt-1">
               Search via SerpApi Google Lens to see if this document already appears publicly online. Results are cached by file hash so re-opening does not consume another search.
@@ -89,7 +89,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-8">
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Public image URL (optional if your backend is deployed publicly)
+              Public image URL (optional — uploaded document is checked directly if blank)
             </label>
             <input
               type="url"
