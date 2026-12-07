@@ -3,13 +3,14 @@ import {
   StepKey,
   DetectedField,
   FieldVerifyResult,
+  VerifyAttemptLog,
   MaskMethod,
   OnlineMatch,
   BoundingBox,
 } from './types';
 import { safeshareApi } from './services/api';
 import { renderMaskedCanvas } from './utils/canvasMasker';
-import { runBrowserOcrAttackTest } from './utils/ocrVerifier';
+import { runClosedLoopBrowserVerification } from './utils/ocrVerifier';
 import { downloadAuditReportPdf } from './utils/pdfAuditReport';
 import { Navbar } from './components/Navbar';
 import { StepBar } from './components/StepBar';
@@ -55,6 +56,7 @@ export const App: React.FC = () => {
 
   const [maskedDataUrl, setMaskedDataUrl] = useState<string | null>(null);
   const [verifyResults, setVerifyResults] = useState<FieldVerifyResult[]>([]);
+  const [verifyAttempts, setVerifyAttempts] = useState<VerifyAttemptLog[]>([]);
   const [verifyProgress, setVerifyProgress] = useState<string>('');
   const [historySaved, setHistorySaved] = useState<boolean>(false);
 
@@ -88,6 +90,7 @@ export const App: React.FC = () => {
     setGlobalMethod('black');
     setMaskedDataUrl(null);
     setVerifyResults([]);
+    setVerifyAttempts([]);
     setVerifyProgress('');
     setHistorySaved(false);
     setOnlineMatches(null);
@@ -222,28 +225,31 @@ export const App: React.FC = () => {
     setStep('VERIFY');
     setMaxStepIdx((prev) => Math.max(prev, 3));
     setIsBusy(true);
-    setVerifyProgress('Rendering masked image in browser...');
+    setVerifyAttempts([]);
+    setVerifyProgress('Running browser OCR attack verification loop...');
 
     try {
-      const { dataUrl } = await renderMaskedCanvas(originalUrl, targetFields);
-      setMaskedDataUrl(dataUrl);
+      const loopResult = await runClosedLoopBrowserVerification(
+        originalUrl,
+        targetFields,
+        (message) => setVerifyProgress(message),
+        3
+      );
 
-      setVerifyProgress('Running browser OCR attack test...');
-      const results = await runBrowserOcrAttackTest(dataUrl, targetFields, (done, total, label) => {
-        setVerifyProgress(`Testing field ${done} of ${total}: ${label}`);
-      });
+      setFields(loopResult.finalFields);
+      setMaskedDataUrl(loopResult.finalDataUrl);
+      setVerifyResults(loopResult.results);
+      setVerifyAttempts(loopResult.attempts);
 
-      setVerifyResults(results);
-
-      // Save non-PII summary to History DB once verification completes
-      const maskedResults = results.filter((r) => r.masked);
+      // Save non-PII summary to History DB once closed-loop verification completes
+      const maskedResults = loopResult.results.filter((r) => r.masked);
       const passedCount = maskedResults.filter((r) => r.status === 'PASS').length;
       const overallStatus =
         maskedResults.length > 0 && passedCount === maskedResults.length
           ? 'PASS'
           : 'NEEDS_REVIEW';
 
-      const resultMap = new Map(results.map((r) => [r.field_id, r]));
+      const resultMap = new Map(loopResult.results.map((r) => [r.field_id, r]));
 
       try {
         await safeshareApi.saveHistory({
@@ -251,7 +257,7 @@ export const App: React.FC = () => {
           filename: originalFile?.name || 'document',
           document_type: documentType,
           provider_used: providerUsed || 'vision',
-          fields: targetFields.map((f) => ({
+          fields: loopResult.finalFields.map((f) => ({
             id: f.id,
             category: f.category,
             printed_label: f.printed_label,
@@ -338,9 +344,20 @@ export const App: React.FC = () => {
         ) : (
           <>
             {errorMsg && (
-              <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center space-x-2.5">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{errorMsg}</span>
+              <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center space-x-2.5">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{errorMsg}</span>
+                </div>
+                {errorMsg.toLowerCase().includes('settings') && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings(true)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-navy-900 text-white hover:bg-navy-800 transition"
+                  >
+                    Open Settings
+                  </button>
+                )}
               </div>
             )}
 
@@ -699,6 +716,19 @@ export const App: React.FC = () => {
                             </div>
                           ))}
                         </div>
+
+                        {verifyAttempts.length > 0 && (
+                          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 space-y-1.5">
+                            <p className="text-xs font-semibold text-navy-900">
+                              Automatic verification log ({verifyAttempts.length} pass{verifyAttempts.length > 1 ? 'es' : ''})
+                            </p>
+                            {verifyAttempts.map((att) => (
+                              <p key={att.iteration} className="text-xs text-slate-600">
+                                Pass {att.iteration}: {att.action}
+                              </p>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>

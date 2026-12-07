@@ -26,12 +26,12 @@ export const StepBar: React.FC<StepBarProps> = ({
 
   return (
     <div className="bg-white border-b border-slate-200">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 overflow-x-auto">
-        <div className="flex items-center justify-between min-w-max space-x-3">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5">
+        <div className="flex flex-wrap items-center gap-y-2 gap-x-2 sm:gap-x-3">
           {STEPS.map((step, idx) => {
             const isCurrent = idx === currentIdx;
             const isDone = idx < currentIdx;
-            const canClick = onStepClick && idx <= maxReachedIndex && idx !== 1; // avoid re-triggering detect mid-edit
+            const canClick = onStepClick && idx <= maxReachedIndex && idx !== 1;
 
             return (
               <React.Fragment key={step.key}>
@@ -39,7 +39,7 @@ export const StepBar: React.FC<StepBarProps> = ({
                   type="button"
                   disabled={!canClick}
                   onClick={() => canClick && onStepClick?.(step.key)}
-                  className={`flex items-center space-x-2 px-2.5 py-1.5 rounded-lg text-sm transition ${
+                  className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm transition ${
                     isCurrent
                       ? 'bg-navy-900 text-white font-semibold'
                       : isDone
@@ -48,7 +48,7 @@ export const StepBar: React.FC<StepBarProps> = ({
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-semibold border ${
+                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold border ${
                       isCurrent
                         ? 'border-white/40 bg-white/15 text-white'
                         : isDone
@@ -62,7 +62,7 @@ export const StepBar: React.FC<StepBarProps> = ({
                 </button>
 
                 {idx < STEPS.length - 1 && (
-                  <ArrowRight className="w-4 h-4 text-slate-300 flex-shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-slate-300 flex-shrink-0 hidden sm:block" />
                 )}
               </React.Fragment>
             );

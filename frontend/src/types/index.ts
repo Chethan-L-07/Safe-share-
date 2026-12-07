@@ -33,6 +33,14 @@ export interface FieldVerifyResult {
   mask_method: MaskMethod;
   status: 'PASS' | 'FAIL' | 'UNMASKED';
   detail: string;
+  escalated?: boolean;
+}
+
+export interface VerifyAttemptLog {
+  iteration: number;
+  checkedCount: number;
+  failedCount: number;
+  action: string;
 }
 
 export interface OnlineMatch {
