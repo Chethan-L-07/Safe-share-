@@ -11,6 +11,8 @@ interface MaskCanvasProps {
   onUpdateBox: (id: string, bbox: BoundingBox) => void;
   onRemoveBox: (id: string) => void;
   onAddManualBox: (bbox: BoundingBox) => void;
+  onBoxCommit?: () => void;
+  initialShowMaskedPreview?: boolean;
   editable?: boolean;
 }
 
@@ -36,13 +38,16 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   onUpdateBox,
   onRemoveBox,
   onAddManualBox,
+  onBoxCommit,
+  initialShowMaskedPreview = false,
   editable = true,
 }) => {
   const imgRef = useRef<HTMLImageElement>(null);
+  const didMutateRef = useRef(false);
   const [naturalDim, setNaturalDim] = useState({ w: 1, h: 1 });
   const [renderedDim, setRenderedDim] = useState({ w: 1, h: 1 });
   const [isDrawMode, setIsDrawMode] = useState(false);
-  const [showMaskedPreview, setShowMaskedPreview] = useState(false);
+  const [showMaskedPreview, setShowMaskedPreview] = useState(initialShowMaskedPreview);
   const [drag, setDrag] = useState<DragMode>({ type: 'none' });
 
   const syncDimensions = useCallback(() => {
@@ -80,6 +85,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
 
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!editable || !isDrawMode) return;
+    didMutateRef.current = false;
     const pt = getPointerInRendered(e.clientX, e.clientY);
     setDrag({ type: 'draw', startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y });
   };
@@ -95,6 +101,9 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
 
     const dxNat = (pt.x - drag.startX) / scaleX;
     const dyNat = (pt.y - drag.startY) / scaleY;
+    if (Math.abs(dxNat) >= 1 || Math.abs(dyNat) >= 1) {
+      didMutateRef.current = true;
+    }
 
     if (drag.type === 'move') {
       const nextX = Math.max(0, Math.min(naturalDim.w - drag.origBox.width, drag.origBox.x + dxNat));
@@ -139,6 +148,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   };
 
   const handleMouseUp = () => {
+    let added = false;
     if (drag.type === 'draw') {
       const left = Math.min(drag.startX, drag.curX);
       const top = Math.min(drag.startY, drag.curY);
@@ -152,10 +162,16 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
           width: Math.round(width / scaleX),
           height: Math.round(height / scaleY),
         });
+        added = true;
       }
       setIsDrawMode(false);
     }
+    const mutated = added || ((drag.type === 'move' || drag.type === 'resize') && didMutateRef.current);
+    didMutateRef.current = false;
     setDrag({ type: 'none' });
+    if (mutated) {
+      onBoxCommit?.();
+    }
   };
 
   const drawPreview =
@@ -263,6 +279,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
                     e.stopPropagation();
                     onSelectField(field.id);
                     if (!editable) return;
+                    didMutateRef.current = false;
                     const pt = getPointerInRendered(e.clientX, e.clientY);
                     setDrag({
                       type: 'move',
@@ -329,6 +346,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
                             key={handle}
                             onMouseDown={(e) => {
                               e.stopPropagation();
+                              didMutateRef.current = false;
                               const pt = getPointerInRendered(e.clientX, e.clientY);
                               setDrag({
                                 type: 'resize',

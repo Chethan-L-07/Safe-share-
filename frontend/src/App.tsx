@@ -51,8 +51,10 @@ export const App: React.FC = () => {
   const [providerUsed, setProviderUsed] = useState<string>('');
 
   const [fields, setFields] = useState<DetectedField[]>([]);
+  const fieldsRef = useRef<DetectedField[]>([]);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [globalMethod, setGlobalMethod] = useState<MaskMethod>('black');
+  const [masksDirty, setMasksDirty] = useState<boolean>(false);
 
   const [maskedDataUrl, setMaskedDataUrl] = useState<string | null>(null);
   const [verifyResults, setVerifyResults] = useState<FieldVerifyResult[]>([]);
@@ -78,6 +80,14 @@ export const App: React.FC = () => {
     };
   }, [originalUrl]);
 
+  const updateFields = (updater: (prev: DetectedField[]) => DetectedField[], markDirty = true) => {
+    const next = updater(fieldsRef.current);
+    fieldsRef.current = next;
+    setFields(next);
+    if (markDirty) setMasksDirty(true);
+    return next;
+  };
+
   const resetAll = () => {
     if (originalUrl) URL.revokeObjectURL(originalUrl);
     setOriginalFile(null);
@@ -85,9 +95,11 @@ export const App: React.FC = () => {
     setImageHash('');
     setDocumentType('');
     setProviderUsed('');
+    fieldsRef.current = [];
     setFields([]);
     setSelectedFieldId(null);
     setGlobalMethod('black');
+    setMasksDirty(false);
     setMaskedDataUrl(null);
     setVerifyResults([]);
     setVerifyAttempts([]);
@@ -138,7 +150,9 @@ export const App: React.FC = () => {
         mask_method: 'black',
       }));
 
+      fieldsRef.current = initializedFields;
       setFields(initializedFields);
+      setMasksDirty(true);
       setSelectedFieldId(initializedFields[0]?.id || null);
       setStep('MASK');
       setMaxStepIdx(2);
@@ -168,28 +182,28 @@ export const App: React.FC = () => {
   }, [step, originalUrl, fields]);
 
   const handleToggleMask = (id: string) => {
-    setFields((prev) =>
+    updateFields((prev) =>
       prev.map((f) => (f.id === id ? { ...f, masked: !f.masked } : f))
     );
   };
 
   const handleFieldMethodChange = (id: string, method: MaskMethod) => {
-    setFields((prev) =>
+    updateFields((prev) =>
       prev.map((f) => (f.id === id ? { ...f, mask_method: method, masked: true } : f))
     );
   };
 
   const handleGlobalMethodChange = (method: MaskMethod) => {
     setGlobalMethod(method);
-    setFields((prev) => prev.map((f) => ({ ...f, mask_method: method })));
+    updateFields((prev) => prev.map((f) => ({ ...f, mask_method: method })));
   };
 
   const handleUpdateBox = (id: string, bbox: BoundingBox) => {
-    setFields((prev) => prev.map((f) => (f.id === id ? { ...f, bbox } : f)));
+    updateFields((prev) => prev.map((f) => (f.id === id ? { ...f, bbox } : f)));
   };
 
   const handleRemoveBox = (id: string) => {
-    setFields((prev) => prev.filter((f) => f.id !== id));
+    updateFields((prev) => prev.filter((f) => f.id !== id));
     if (selectedFieldId === id) setSelectedFieldId(null);
   };
 
@@ -208,16 +222,18 @@ export const App: React.FC = () => {
       mask_method: globalMethod,
       is_manual: true,
     };
-    setFields((prev) => [...prev, manualField]);
+    updateFields((prev) => [...prev, manualField]);
     setSelectedFieldId(newId);
   };
 
   const runMaskAndVerify = async (maskAllOverride?: boolean) => {
+    const latestFields = fieldsRef.current;
     const targetFields = maskAllOverride
-      ? fields.map((f) => ({ ...f, masked: true }))
-      : fields;
+      ? latestFields.map((f) => ({ ...f, masked: true }))
+      : latestFields;
 
     if (maskAllOverride) {
+      fieldsRef.current = targetFields;
       setFields(targetFields);
     }
 
@@ -233,10 +249,12 @@ export const App: React.FC = () => {
         originalUrl,
         targetFields,
         (message) => setVerifyProgress(message),
-        3
+        4
       );
 
+      fieldsRef.current = loopResult.finalFields;
       setFields(loopResult.finalFields);
+      setMasksDirty(false);
       setMaskedDataUrl(loopResult.finalDataUrl);
       setVerifyResults(loopResult.results);
       setVerifyAttempts(loopResult.attempts);
@@ -329,6 +347,10 @@ export const App: React.FC = () => {
           maxReachedIndex={maxStepIdx}
           onStepClick={(target) => {
             if (isBusy) return;
+            if ((target === 'VERIFY' || target === 'DOWNLOAD') && masksDirty) {
+              runMaskAndVerify(false);
+              return;
+            }
             setStep(target);
           }}
         />
@@ -672,17 +694,26 @@ export const App: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                      <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">
-                          Masked image preview
+                      <div className="lg:col-span-6 space-y-2">
+                        <MaskCanvas
+                          imageUrl={originalUrl}
+                          maskedPreviewUrl={maskedDataUrl}
+                          fields={fields}
+                          selectedFieldId={selectedFieldId}
+                          onSelectField={setSelectedFieldId}
+                          onUpdateBox={handleUpdateBox}
+                          onRemoveBox={(id) => {
+                            handleRemoveBox(id);
+                            setTimeout(() => runMaskAndVerify(false), 0);
+                          }}
+                          onAddManualBox={handleAddManualBox}
+                          onBoxCommit={() => runMaskAndVerify(false)}
+                          initialShowMaskedPreview={true}
+                          editable={true}
+                        />
+                        <p className="text-xs text-slate-500">
+                          Click &ldquo;Show original&rdquo; or &ldquo;Draw manual box&rdquo; to adjust any region — SafeShare automatically re-tests and auto-masks any failed fields on release.
                         </p>
-                        {maskedDataUrl && (
-                          <img
-                            src={maskedDataUrl}
-                            alt="Masked document"
-                            className="w-full max-h-[500px] object-contain rounded-lg border border-slate-200 bg-slate-50"
-                          />
-                        )}
                       </div>
 
                       <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

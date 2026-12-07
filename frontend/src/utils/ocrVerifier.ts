@@ -62,7 +62,7 @@ export async function runClosedLoopBrowserVerification(
   originalUrl: string,
   initialFields: DetectedField[],
   onProgress?: (message: string) => void,
-  maxIterations = 3
+  maxIterations = 4
 ): Promise<{
   finalFields: DetectedField[];
   finalDataUrl: string;
@@ -154,7 +154,10 @@ export async function runClosedLoopBrowserVerification(
         const rawText = (ocrOut.data.text || '').trim();
         const alnumOnly = rawText.replace(/[^A-Za-z0-9]/g, '');
 
-        const leaked = alnumOnly.length >= 2;
+        // Any readable text recovered under blur/pixelate (>= 1 char) or black (>= 2 chars),
+        // or machine-readable QR Code left un-blacked fails so AI auto-upgrades it.
+        const isWeakNonBlack = field.mask_method !== 'black' && (alnumOnly.length >= 1 || field.category === 'QR Code');
+        const leaked = isWeakNonBlack || alnumOnly.length >= 2;
         if (leaked) {
           failedIds.add(field.id);
           iterResults.push({
@@ -164,7 +167,10 @@ export async function runClosedLoopBrowserVerification(
             masked: true,
             mask_method: field.mask_method,
             status: 'FAIL',
-            detail: 'Residual characters recovered during OCR attack.',
+            detail:
+              field.category === 'QR Code' && field.mask_method !== 'black'
+                ? 'QR code patterns require a solid black box.'
+                : 'Residual characters recovered during OCR attack.',
             escalated: escalatedIds.has(field.id),
           });
         } else {
@@ -213,7 +219,7 @@ export async function runClosedLoopBrowserVerification(
           return {
             ...field,
             mask_method: 'black',
-            bbox: expandBox(field.bbox, 6, imgW, imgH),
+            bbox: expandBox(field.bbox, 8, imgW, imgH),
           };
         });
       } else {
