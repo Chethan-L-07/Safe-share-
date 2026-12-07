@@ -31,9 +31,11 @@ export async function renderMaskedCanvas(
 
   ctx.drawImage(img, 0, 0, w, h);
 
-  // Offscreen helper canvas for blur / pixelation isolation
+  // Offscreen helper canvases for isolated blur / pixelation
   const roiCanvas = document.createElement('canvas');
   const roiCtx = roiCanvas.getContext('2d');
+  const tempCanvas = document.createElement('canvas');
+  const tempCtx = tempCanvas.getContext('2d');
 
   for (const field of fields) {
     if (!field.masked) continue;
@@ -50,29 +52,49 @@ export async function renderMaskedCanvas(
       ctx.fillStyle = '#000000';
       ctx.fillRect(x, y, bw, bh);
       ctx.restore();
-    } else if (field.mask_method === 'blur' && roiCtx) {
-      // Expand sample source slightly, blur in isolation, then clip tightly
-      const pad = 12;
+    } else if (field.mask_method === 'blur' && roiCtx && tempCtx) {
+      // Heavy multi-pass frosted blur with opaque backing so crisp underlying text never shows through
+      const pad = 20;
       const sx = Math.max(0, x - pad);
       const sy = Math.max(0, y - pad);
       const sw = Math.min(w - sx, bw + pad * 2);
       const sh = Math.min(h - sy, bh + pad * 2);
 
+      // Step 1: Downsample strongly into tempCanvas to destroy fine character strokes
+      const downW = Math.max(4, Math.round(sw / 5));
+      const downH = Math.max(4, Math.round(sh / 5));
+      tempCanvas.width = downW;
+      tempCanvas.height = downH;
+      tempCtx.clearRect(0, 0, downW, downH);
+      tempCtx.filter = 'blur(6px)';
+      tempCtx.drawImage(img, sx, sy, sw, sh, 0, 0, downW, downH);
+      tempCtx.filter = 'none';
+
+      // Step 2: Upscale with heavy Gaussian blur onto opaque backing in roiCanvas
+      const blurPx = Math.max(24, Math.round(Math.min(bw, bh) * 0.45));
       roiCanvas.width = sw;
       roiCanvas.height = sh;
-      roiCtx.clearRect(0, 0, sw, sh);
-      roiCtx.filter = 'blur(16px)';
-      roiCtx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      roiCtx.fillStyle = '#cbd5e1';
+      roiCtx.fillRect(0, 0, sw, sh);
+      roiCtx.imageSmoothingEnabled = true;
+      roiCtx.filter = `blur(${blurPx}px)`;
+      roiCtx.drawImage(tempCanvas, 0, 0, downW, downH, 0, 0, sw, sh);
+      roiCtx.drawImage(tempCanvas, 0, 0, downW, downH, 0, 0, sw, sh);
       roiCtx.filter = 'none';
 
+      // Step 3: Draw tightly clipped onto target canvas with dense frosted navy-slate veil
       ctx.save();
       ctx.beginPath();
       ctx.rect(x, y, bw, bh);
       ctx.clip();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(x, y, bw, bh);
       ctx.drawImage(roiCanvas, x - sx, y - sy, bw, bh, x, y, bw, bh);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      ctx.fillRect(x, y, bw, bh);
       ctx.restore();
     } else if (field.mask_method === 'pixelate' && roiCtx) {
-      const blockSize = Math.max(10, Math.round(Math.min(bw, bh) / 3));
+      const blockSize = Math.max(14, Math.round(Math.min(bw, bh) / 2.2));
       const smallW = Math.max(1, Math.ceil(bw / blockSize));
       const smallH = Math.max(1, Math.ceil(bh / blockSize));
 
@@ -83,6 +105,8 @@ export async function renderMaskedCanvas(
       roiCtx.drawImage(img, x, y, bw, bh, 0, 0, smallW, smallH);
 
       ctx.save();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(x, y, bw, bh);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(roiCanvas, 0, 0, smallW, smallH, x, y, bw, bh);
       ctx.restore();
