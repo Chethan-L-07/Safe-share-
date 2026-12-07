@@ -1,4 +1,5 @@
 import json
+import time
 from typing import Dict, Any
 
 from app.config import settings
@@ -13,10 +14,15 @@ class GeminiVisionProvider(VisionAIProvider):
 
     def __init__(self):
         self.api_key = (settings.GEMINI_API_KEY or "").strip()
+        # Ordered by lowest latency and highest availability; excludes deprecated 2.5 404 endpoints
         self.model_candidates = [
-            "gemini-2.5-flash",
             "gemini-3.5-flash-lite",
+            "gemini-flash-lite-latest",
             "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-3.1-flash-lite",
+            "gemini-3.7-flash",
+            "gemini-3.8-flash",
             "gemini-flash-latest",
         ]
 
@@ -33,7 +39,13 @@ class GeminiVisionProvider(VisionAIProvider):
         client = genai.Client(api_key=self.api_key)
         last_error = None
 
-        for model_name in self.model_candidates:
+        # Pass 1 across all candidates; Pass 2 after brief backoff across top 3 if all hit 503
+        attempts_plan = list(self.model_candidates) + ["__SLEEP__"] + self.model_candidates[:3]
+
+        for model_name in attempts_plan:
+            if model_name == "__SLEEP__":
+                time.sleep(1.5)
+                continue
             try:
                 response = client.models.generate_content(
                     model=model_name,
