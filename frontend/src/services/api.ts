@@ -1,7 +1,46 @@
 import axios from 'axios';
 import { Scan, Finding, VerificationResult, Exposure, RemovalRequest } from '../types';
 
-const API_BASE = '/api';
+function normalizeOrigin(raw?: string | null): string {
+  if (!raw) return '';
+  return raw.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+}
+
+export function getApiOrigin(): string {
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const paramApi = params.get('api');
+    if (paramApi) {
+      const normalized = normalizeOrigin(paramApi);
+      if (normalized) {
+        try {
+          window.sessionStorage.setItem('safeshare_api_origin', normalized);
+        } catch {
+          // Ignore storage errors in restricted contexts
+        }
+        return normalized;
+      }
+    }
+    try {
+      const saved = window.sessionStorage.getItem('safeshare_api_origin');
+      if (saved) return normalizeOrigin(saved);
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+  return normalizeOrigin(import.meta.env.VITE_API_URL);
+}
+
+export function resolveBackendUrl(path?: string | null): string {
+  if (!path) return '';
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  const origin = getApiOrigin();
+  if (!origin) return path;
+  return `${origin}${path.startsWith('/') ? '' : '/'}${path}`;
+}
+
+const API_ORIGIN = getApiOrigin();
+const API_BASE = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
 
 export const apiClient = axios.create({
   baseURL: API_BASE,

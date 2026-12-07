@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Scan } from '../types';
+import { resolveBackendUrl } from '../services/api';
 import { CheckCircle2, Download, FileText, Image as ImageIcon, ShieldCheck, PlusCircle, Sparkles } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -9,8 +10,8 @@ interface FinalResultsViewProps {
 }
 
 export const FinalResultsView: React.FC<FinalResultsViewProps> = ({ scan, onNewScan }) => {
-  const protectedImgUrl = scan.scan_id ? `/api/scans/${scan.scan_id}/protected-image` : '';
-  const reportPdfUrl = scan.scan_id ? `/api/scans/${scan.scan_id}/report` : '';
+  const protectedImgUrl = scan.scan_id ? resolveBackendUrl(`/api/scans/${scan.scan_id}/protected-image`) : '';
+  const reportPdfUrl = scan.scan_id ? resolveBackendUrl(`/api/scans/${scan.scan_id}/report`) : '';
 
   useEffect(() => {
     // Trigger celebratory privacy verified confetti

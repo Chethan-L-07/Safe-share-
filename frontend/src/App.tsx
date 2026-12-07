@@ -10,7 +10,7 @@ import { RemovalRequestModal } from './components/RemovalRequestModal';
 import { FinalResultsView } from './components/FinalResultsView';
 import { LegalModal, PolicyModalType } from './components/LegalModal';
 import { CookieBanner } from './components/CookieBanner';
-import { scansApi } from './services/api';
+import { scansApi, resolveBackendUrl } from './services/api';
 import { Scan, Finding, VerificationResult, Exposure, BoundingBox } from './types';
 import {
   Upload,
@@ -407,7 +407,7 @@ export const App: React.FC = () => {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-7 flex justify-center">
                         <ImageCanvas
-                          imageUrl={scan.original_image_url || ''}
+                          imageUrl={resolveBackendUrl(scan.original_image_url)}
                           findings={findings}
                           selectedFindingId={selectedFindingId}
                           onSelectFinding={setSelectedFindingId}
@@ -443,8 +443,8 @@ export const App: React.FC = () => {
                 {currentStep === 'PROTECT' && scan && (
                   <div className="space-y-6">
                     <ProtectionWorkspace
-                      originalImageUrl={scan.original_image_url || ''}
-                      protectedImageUrl={scan.protected_image_url || verificationResult?.protected_image_url}
+                      originalImageUrl={resolveBackendUrl(scan.original_image_url)}
+                      protectedImageUrl={resolveBackendUrl(scan.protected_image_url || verificationResult?.protected_image_url)}
                       findings={findings}
                       verificationResult={verificationResult}
                       isVerifying={isLoading}

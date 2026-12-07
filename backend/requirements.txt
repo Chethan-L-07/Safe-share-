@@ -17,5 +17,7 @@ numpy>=1.26.0
 opencv-python-headless>=4.9.0
 imagehash>=4.3.1
 psycopg2-binary>=2.9.9
-winocr>=1.0.0
-winrt-windows-media-ocr>=2.0.0
+google-genai>=1.0.0
+pyzbar>=0.1.9
+winocr>=1.0.0; sys_platform == "win32"
+winrt-windows-media-ocr>=2.0.0; sys_platform == "win32"

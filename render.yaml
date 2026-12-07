@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: safeshare-backend
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile.backend
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VLM_ENABLED
+        value: "true"
+      - key: STORAGE_BACKEND
+        value: "local"
+      - key: CORS_ORIGIN_REGEX
+        value: "https://.*\\.vercel\\.app"
