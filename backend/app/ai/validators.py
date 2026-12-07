@@ -217,10 +217,14 @@ def sanitize_detection_payload(raw_result: Dict[str, Any], img_w: int, img_h: in
             continue
 
         ymin, xmin, ymax, xmax = [float(v) for v in box[:4]]
-        px_x = max(0, int(xmin * img_w / 1000.0))
-        px_y = max(0, int(ymin * img_h / 1000.0))
-        px_w = max(0, min(img_w - px_x, int((xmax - xmin) * img_w / 1000.0)))
-        px_h = max(0, min(img_h - px_y, int((ymax - ymin) * img_h / 1000.0)))
+        pad_x = max(4, int(img_w * 0.004))
+        pad_y = max(4, int(img_h * 0.005))
+        px_x = max(0, int(xmin * img_w / 1000.0) - pad_x)
+        px_y = max(0, int(ymin * img_h / 1000.0) - pad_y)
+        right = min(img_w, int(xmax * img_w / 1000.0) + pad_x)
+        bottom = min(img_h, int(ymax * img_h / 1000.0) + pad_y)
+        px_w = max(0, right - px_x)
+        px_h = max(0, bottom - px_y)
         if px_w <= 2 or px_h <= 2:
             continue
 
