@@ -34,11 +34,16 @@ function buildContrastCrop(
   return canvas;
 }
 
-function expandBox(box: BoundingBox, pad: number, imgW: number, imgH: number): BoundingBox {
-  const nextX = Math.max(0, box.x - pad);
-  const nextY = Math.max(0, box.y - pad);
-  const right = Math.min(imgW, box.x + box.width + pad);
-  const bottom = Math.min(imgH, box.y + box.height + pad);
+function expandBoxEdges(
+  box: BoundingBox,
+  pad: { top?: number; bottom?: number; left?: number; right?: number },
+  imgW: number,
+  imgH: number
+): BoundingBox {
+  const nextX = Math.max(0, box.x - (pad.left || 0));
+  const nextY = Math.max(0, box.y - (pad.top || 0));
+  const right = Math.min(imgW, box.x + box.width + (pad.right || 0));
+  const bottom = Math.min(imgH, box.y + box.height + (pad.bottom || 0));
   return {
     x: nextX,
     y: nextY,
@@ -59,7 +64,7 @@ function computeAnchorCoverage(maskBox: BoundingBox, anchorBox: BoundingBox): nu
 
 /**
  * Measures what fraction of original foreground/ink pixels inside anchorBox
- * remain exposed outside the active maskBox (skipping pixels properly covered by solid black).
+ * remain exposed outside the active maskBox.
  */
 function measureExposedForegroundRatio(
   origImg: HTMLImageElement,
@@ -109,17 +114,92 @@ function measureExposedForegroundRatio(
   }
 
   if (foregroundPixels < 15) {
-    // Fallback purely to geometric coverage if region is mostly light
     return maskMethod === 'black' ? Math.max(0, 1 - computeAnchorCoverage(maskBox, anchorBox)) : 0;
   }
   return exposedPixels / foregroundPixels;
 }
 
 /**
- * Closed-loop browser verification with clean snap-back auto-masking:
- * - If a user accidentally moved/shrunk a box away from its detected sensitive area,
- *   snaps the box cleanly BACK to the exact detected area (never creating huge messy overlaps).
- * - If blur/pixelate leaks characters, upgrades that region cleanly to Solid black box.
+ * Inspects a tight 3px strip immediately outside each of the 4 borders of maskBox
+ * on the original image to catch characters cut in half (e.g. top half of phone digits
+ * sticking above a too-low mask box), while ignoring straight table grid lines (>82% dark).
+ */
+function findClippedTextEdges(
+  origImg: HTMLImageElement,
+  maskBox: BoundingBox,
+  imgW: number,
+  imgH: number
+): { top: boolean; bottom: boolean; left: boolean; right: boolean } {
+  const bx = Math.max(0, Math.round(maskBox.x));
+  const by = Math.max(0, Math.round(maskBox.y));
+  const bw = Math.max(4, Math.min(imgW - bx, Math.round(maskBox.width)));
+  const bh = Math.max(4, Math.min(imgH - by, Math.round(maskBox.height)));
+
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { top: false, bottom: false, left: false, right: false };
+
+  const hasTextStrokeInHorizontalStrip = (sx: number, sy: number, sw: number, sh: number) => {
+    if (sw < 6 || sh < 1) return false;
+    canvas.width = sw;
+    canvas.height = sh;
+    ctx.drawImage(origImg, sx, sy, sw, sh, 0, 0, sw, sh);
+    const data = ctx.getImageData(0, 0, sw, sh).data;
+
+    let colsWithInk = 0;
+    for (let x = 0; x < sw; x++) {
+      let colDark = false;
+      for (let y = 0; y < sh; y++) {
+        const i = (y * sw + x) * 4;
+        if ((data[i] + data[i + 1] + data[i + 2]) / 3 < 155) {
+          colDark = true;
+          break;
+        }
+      }
+      if (colDark) colsWithInk += 1;
+    }
+    const ratio = colsWithInk / sw;
+    return ratio >= 0.06 && ratio <= 0.80;
+  };
+
+  const hasTextStrokeInVerticalStrip = (sx: number, sy: number, sw: number, sh: number) => {
+    if (sw < 1 || sh < 6) return false;
+    canvas.width = sw;
+    canvas.height = sh;
+    ctx.drawImage(origImg, sx, sy, sw, sh, 0, 0, sw, sh);
+    const data = ctx.getImageData(0, 0, sw, sh).data;
+
+    let rowsWithInk = 0;
+    for (let y = 0; y < sh; y++) {
+      let rowDark = false;
+      for (let x = 0; x < sw; x++) {
+        const i = (y * sw + x) * 4;
+        if ((data[i] + data[i + 1] + data[i + 2]) / 3 < 155) {
+          rowDark = true;
+          break;
+        }
+      }
+      if (rowDark) rowsWithInk += 1;
+    }
+    const ratio = rowsWithInk / sh;
+    return ratio >= 0.10 && ratio <= 0.80;
+  };
+
+  const strip = 3;
+  return {
+    top: by > strip && hasTextStrokeInHorizontalStrip(bx, by - strip, bw, strip),
+    bottom: by + bh + strip < imgH && hasTextStrokeInHorizontalStrip(bx, by + bh, bw, strip),
+    left: bx > strip && hasTextStrokeInVerticalStrip(bx - strip, by, strip, bh),
+    right: bx + bw + strip < imgW && hasTextStrokeInVerticalStrip(bx + bw, by, strip, bh),
+  };
+}
+
+/**
+ * Closed-loop browser verification with clean snap-back and clipped-edge expansion:
+ * - Snaps misplaced boxes back onto detected anchor regions (no messy overlap).
+ * - Detects half-clipped characters along any mask border (e.g. top half of phone digits)
+ *   and expands only that edge until clear.
+ * - Upgrades blur/pixelate leaks cleanly to Solid black box.
  */
 export async function runClosedLoopBrowserVerification(
   originalUrl: string,
@@ -167,7 +247,8 @@ export async function runClosedLoopBrowserVerification(
   const origImg = await loadImage(originalUrl);
   const worker = await createWorker('eng');
   const attempts: VerifyAttemptLog[] = [];
-  const escalatedReasons = new Map<string, { reason: string; kind: 'snap' | 'upgrade' | 'expand' }>();
+  const escalatedReasons = new Map<string, string>();
+  const edgeExpandedTotals = new Map<string, { top: number; bottom: number; left: number; right: number }>();
   let finalDataUrl = '';
   let finalResults: FieldVerifyResult[] = [];
 
@@ -175,8 +256,8 @@ export async function runClosedLoopBrowserVerification(
     for (let iteration = 1; iteration <= maxIterations; iteration++) {
       onProgress?.(
         iteration === 1
-          ? 'Rendering masked image and running OCR + coverage verification...'
-          : `Auto-pass ${iteration}: snapping & strengthening exposed regions...`
+          ? 'Rendering masked image and running OCR + edge-bleed verification...'
+          : `Auto-pass ${iteration}: expanding clipped edges and re-verifying...`
       );
 
       const { dataUrl } = await renderMaskedCanvas(originalUrl, currentFields);
@@ -187,7 +268,10 @@ export async function runClosedLoopBrowserVerification(
       const imgH = maskedImg.naturalHeight;
 
       const iterResults: FieldVerifyResult[] = [];
-      const failedFixes = new Map<string, { reason: string; kind: 'snap' | 'upgrade' | 'expand' }>();
+      const pendingFixes = new Map<
+        string,
+        { reason: string; kind: 'snap' | 'upgrade' | 'clip'; clipPad?: { top: number; bottom: number; left: number; right: number } }
+      >();
       let checked = 0;
 
       for (const field of currentFields) {
@@ -209,9 +293,14 @@ export async function runClosedLoopBrowserVerification(
           `Pass ${iteration}/${maxIterations} — checking field ${checked} of ${maskedCount}: ${field.category}`
         );
 
-        // 1. Check whether user dragged/shrunk the box away from the sensitive region
-        let failFix: { reason: string; kind: 'snap' | 'upgrade' | 'expand' } | null = null;
+        const isVisualElement = ['Photo', 'Signature', 'QR Code', 'Barcode'].includes(field.category);
+        let fix: {
+          reason: string;
+          kind: 'snap' | 'upgrade' | 'clip';
+          clipPad?: { top: number; bottom: number; left: number; right: number };
+        } | null = null;
 
+        // 1. Check whether user dragged/shrunk the box away from its detected anchor
         if (field.anchor_bbox) {
           const exposedRatio = measureExposedForegroundRatio(
             origImg,
@@ -222,15 +311,39 @@ export async function runClosedLoopBrowserVerification(
             imgH
           );
           if (exposedRatio > 0.05) {
-            failFix = {
+            fix = {
               reason: 'Mask moved off the sensitive region — snapped cleanly back into place.',
               kind: 'snap',
             };
           }
         }
 
-        // 2. Check OCR inside the masked region (catches weak blur/pixelate or edge leaks)
-        if (!failFix) {
+        // 2. Check for clipped/half-visible characters on box borders (text fields only, capped at 16px/edge)
+        if (!fix && !isVisualElement && iteration < maxIterations) {
+          const clipped = findClippedTextEdges(origImg, field.bbox, imgW, imgH);
+          const prevPad = edgeExpandedTotals.get(field.id) || { top: 0, bottom: 0, left: 0, right: 0 };
+          const addTop = clipped.top && prevPad.top < 16 ? 6 : 0;
+          const addBottom = clipped.bottom && prevPad.bottom < 16 ? 5 : 0;
+          const addLeft = clipped.left && prevPad.left < 16 ? 6 : 0;
+          const addRight = clipped.right && prevPad.right < 16 ? 6 : 0;
+
+          if (addTop || addBottom || addLeft || addRight) {
+            edgeExpandedTotals.set(field.id, {
+              top: prevPad.top + addTop,
+              bottom: prevPad.bottom + addBottom,
+              left: prevPad.left + addLeft,
+              right: prevPad.right + addRight,
+            });
+            fix = {
+              reason: 'Partial character strokes touched mask border — automatically widened box.',
+              kind: 'clip',
+              clipPad: { top: addTop, bottom: addBottom, left: addLeft, right: addRight },
+            };
+          }
+        }
+
+        // 3. Check OCR inside the masked region (catches readable blur/pixelate or residual chars)
+        if (!fix) {
           const bx = Math.max(0, Math.round(field.bbox.x));
           const by = Math.max(0, Math.round(field.bbox.y));
           const bw = Math.max(4, Math.min(imgW - bx, Math.round(field.bbox.width)));
@@ -242,20 +355,21 @@ export async function runClosedLoopBrowserVerification(
 
           const isVisualCode = field.category === 'QR Code' || field.category === 'Barcode';
           if (field.mask_method !== 'black' && (boxAlnum.length >= 1 || isVisualCode)) {
-            failFix = {
+            fix = {
               reason: `${field.category} could be read under ${field.mask_method} — switched to Solid black box.`,
               kind: 'upgrade',
             };
           } else if (boxAlnum.length >= 2) {
-            failFix = {
+            fix = {
               reason: 'Residual characters recovered at edge — adjusted box.',
-              kind: 'expand',
+              kind: 'clip',
+              clipPad: { top: 4, bottom: 4, left: 4, right: 4 },
             };
           }
         }
 
-        if (failFix) {
-          failedFixes.set(field.id, failFix);
+        if (fix) {
+          pendingFixes.set(field.id, fix);
           iterResults.push({
             field_id: field.id,
             category: field.category,
@@ -263,11 +377,11 @@ export async function runClosedLoopBrowserVerification(
             masked: true,
             mask_method: field.mask_method,
             status: 'FAIL',
-            detail: failFix.reason,
+            detail: fix.reason,
             escalated: escalatedReasons.has(field.id),
           });
         } else {
-          const prevFix = escalatedReasons.get(field.id);
+          const prevReason = escalatedReasons.get(field.id);
           iterResults.push({
             field_id: field.id,
             category: field.category,
@@ -275,25 +389,25 @@ export async function runClosedLoopBrowserVerification(
             masked: true,
             mask_method: field.mask_method,
             status: 'PASS',
-            detail: prevFix
-              ? prevFix.reason
+            detail: prevReason
+              ? prevReason
               : 'Zero exposed foreground content or recoverable characters.',
-            escalated: Boolean(prevFix),
+            escalated: Boolean(prevReason),
           });
         }
       }
 
       finalResults = iterResults;
 
-      if (failedFixes.size === 0) {
+      if (pendingFixes.size === 0) {
         attempts.push({
           iteration,
           checkedCount: checked,
           failedCount: 0,
           action:
             iteration === 1
-              ? 'All masked regions passed OCR and coverage verification.'
-              : 'Exposed regions were automatically realigned to cover only the exact sensitive area.',
+              ? 'All masked regions passed OCR and edge-bleed verification.'
+              : 'Clipped or leaking regions were automatically corrected and verified.',
         });
         break;
       }
@@ -302,17 +416,16 @@ export async function runClosedLoopBrowserVerification(
         attempts.push({
           iteration,
           checkedCount: checked,
-          failedCount: failedFixes.size,
-          action: `${failedFixes.size} region(s) exposed or leaking; automatically fixing exact mask coverage.`,
+          failedCount: pendingFixes.size,
+          action: `${pendingFixes.size} region(s) showed partial exposure or leaks; automatically adjusting coverage.`,
         });
 
         currentFields = currentFields.map((field) => {
-          const fix = failedFixes.get(field.id);
+          const fix = pendingFixes.get(field.id);
           if (!fix) return field;
-          escalatedReasons.set(field.id, fix);
+          escalatedReasons.set(field.id, fix.reason);
 
           if (fix.kind === 'snap' && field.anchor_bbox) {
-            // Snap cleanly back onto the exact detected anchor_bbox (NO wide union mess)
             return {
               ...field,
               bbox: { ...field.anchor_bbox },
@@ -326,15 +439,14 @@ export async function runClosedLoopBrowserVerification(
           }
           return {
             ...field,
-            mask_method: 'black',
-            bbox: expandBox(field.bbox, 4, imgW, imgH),
+            bbox: expandBoxEdges(field.bbox, fix.clipPad || {}, imgW, imgH),
           };
         });
       } else {
         attempts.push({
           iteration,
           checkedCount: checked,
-          failedCount: failedFixes.size,
+          failedCount: pendingFixes.size,
           action: `Completed ${maxIterations} passes.`,
         });
       }

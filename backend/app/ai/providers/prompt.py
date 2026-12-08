@@ -15,7 +15,7 @@ Strict Rules:
 - Cite the exact printed label next to or above the value as "printed_label" (e.g., "Permanent Account Number", "DOB", "Your Aadhaar No.", "GSTIN/UIN", "Regn. No").
 - Put the exact extracted string in "value" (for Photo/Signature/QR Code/Barcode, put "[Visual]").
 - Detect BOTH 2D QR codes ("QR Code") and 1D linear barcodes ("Barcode") when present on the document.
-- For "box_2d", return [ymin, xmin, ymax, xmax] scaled strictly from 0 to 1000 tightly enclosing ONLY the sensitive value/visual element (NOT the entire row or printed header).
+- For "box_2d", return [ymin, xmin, ymax, xmax] scaled strictly from 0 to 1000 completely enclosing 100% of the sensitive value/visual element (including ascenders, descenders, first and last characters) with slight margin so NO digits or letters are ever cut in half. Avoid overlapping unrelated field labels above/left.
 - NEVER label a 10-char PAN (AAAAA9999A) as Aadhaar Number.
 - NEVER label a 15-char GSTIN as PAN Number or Aadhaar Number.
 - NEVER label generic document titles, government slogans, or field labels themselves as sensitive values.

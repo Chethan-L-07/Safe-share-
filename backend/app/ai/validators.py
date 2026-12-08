@@ -218,20 +218,34 @@ def sanitize_detection_payload(raw_result: Dict[str, Any], img_w: int, img_h: in
             continue
 
         ymin, xmin, ymax, xmax = [float(v) for v in box[:4]]
-        pad_x = max(4, int(img_w * 0.004))
-        pad_y = max(4, int(img_h * 0.005))
-        px_x = max(0, int(xmin * img_w / 1000.0) - pad_x)
-        px_y = max(0, int(ymin * img_h / 1000.0) - pad_y)
-        right = min(img_w, int(xmax * img_w / 1000.0) + pad_x)
-        bottom = min(img_h, int(ymax * img_h / 1000.0) + pad_y)
-        px_w = max(0, right - px_x)
-        px_h = max(0, bottom - px_y)
-        if px_w <= 2 or px_h <= 2:
-            continue
+        raw_x1 = int(xmin * img_w / 1000.0)
+        raw_y1 = int(ymin * img_h / 1000.0)
+        raw_x2 = int(xmax * img_w / 1000.0)
+        raw_y2 = int(ymax * img_h / 1000.0)
+        raw_w = max(1, raw_x2 - raw_x1)
+        raw_h = max(1, raw_y2 - raw_y1)
 
         corrected_cat, format_status, validation_note = validate_field_format(
             category, raw_value, doc_type
         )
+
+        # Err on slightly generous coverage so top/bottom/end characters are never half-visible
+        if corrected_cat in ("Photo", "Signature", "QR Code", "Barcode"):
+            pad_l = pad_r = max(5, int(img_w * 0.006))
+            pad_t = pad_b = max(5, int(img_h * 0.006))
+        else:
+            pad_l = pad_r = max(8, int(max(raw_w * 0.08, img_w * 0.010)))
+            pad_t = max(8, int(max(raw_h * 0.30, img_h * 0.008)))
+            pad_b = max(6, int(max(raw_h * 0.22, img_h * 0.006)))
+
+        px_x = max(0, raw_x1 - pad_l)
+        px_y = max(0, raw_y1 - pad_t)
+        right = min(img_w, raw_x2 + pad_r)
+        bottom = min(img_h, raw_y2 + pad_b)
+        px_w = max(0, right - px_x)
+        px_h = max(0, bottom - px_y)
+        if px_w <= 2 or px_h <= 2:
+            continue
 
         # Normalize confidence
         try:
