@@ -63,6 +63,9 @@ export const App: React.FC = () => {
   const [historySaved, setHistorySaved] = useState<boolean>(false);
 
   const [onlineMatches, setOnlineMatches] = useState<OnlineMatch[] | null>(null);
+  const [onlineCached, setOnlineCached] = useState<boolean>(false);
+  const [onlineLoading, setOnlineLoading] = useState<boolean>(false);
+  const [onlineError, setOnlineError] = useState<string | null>(null);
   const [takedownTarget, setTakedownTarget] = useState<{
     match: OnlineMatch;
     documentType: string;
@@ -106,6 +109,9 @@ export const App: React.FC = () => {
     setVerifyProgress('');
     setHistorySaved(false);
     setOnlineMatches(null);
+    setOnlineCached(false);
+    setOnlineLoading(false);
+    setOnlineError(null);
     setErrorMsg(null);
     setStep('UPLOAD');
     setMaxStepIdx(0);
@@ -143,6 +149,8 @@ export const App: React.FC = () => {
       setDocumentType(res.document_type);
       setProviderUsed(res.provider_used);
       setOnlineMatches(res.cached_online_matches || null);
+      setOnlineCached(Boolean(res.cached_online_matches));
+      setOnlineError(null);
 
       const initializedFields: DetectedField[] = res.fields.map((f) => ({
         ...f,
@@ -319,6 +327,34 @@ export const App: React.FC = () => {
     });
   };
 
+  const runOnlineCheck = async (customPublicUrl?: string) => {
+    if (onlineLoading || (!imageHash && !originalFile && !customPublicUrl)) return;
+    setOnlineLoading(true);
+    setOnlineError(null);
+    try {
+      const res = await safeshareApi.checkOnline({
+        imageHash,
+        documentType,
+        publicImageUrl: customPublicUrl,
+        file: originalFile,
+      });
+      setOnlineMatches(res.matches || []);
+      setOnlineCached(res.cached);
+    } catch (err: any) {
+      setOnlineError(err.response?.data?.detail || 'Online check failed.');
+    } finally {
+      setOnlineLoading(false);
+    }
+  };
+
+  const openOnlineCheck = () => {
+    setStep('ONLINE_CHECK');
+    setMaxStepIdx((prev) => Math.max(stepIndexMap.ONLINE_CHECK, prev));
+    if (onlineMatches === null && !onlineLoading) {
+      runOnlineCheck();
+    }
+  };
+
   const stepIndexMap: Record<StepKey, number> = {
     UPLOAD: 0,
     DETECT: 1,
@@ -350,6 +386,10 @@ export const App: React.FC = () => {
             if (isBusy) return;
             if ((target === 'VERIFY' || target === 'DOWNLOAD') && masksDirty) {
               runMaskAndVerify(false);
+              return;
+            }
+            if (target === 'ONLINE_CHECK') {
+              openOnlineCheck();
               return;
             }
             setStep(target);
@@ -837,10 +877,7 @@ export const App: React.FC = () => {
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
-                        setStep('ONLINE_CHECK');
-                        setMaxStepIdx(Math.max(stepIndexMap.ONLINE_CHECK, maxStepIdx));
-                      }}
+                      onClick={openOnlineCheck}
                       className="px-4 py-2 rounded-lg text-sm font-medium border border-navy-900 text-navy-900 hover:bg-navy-50 flex items-center space-x-2 transition"
                     >
                       <Search className="w-4 h-4" />
@@ -851,14 +888,14 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            {/* STEP 6: ONLINE CHECK (OPTIONAL) */}
+            {/* STEP 6: ONLINE CHECK */}
             {step === 'ONLINE_CHECK' && (
               <OnlineCheckView
-                imageHash={imageHash}
-                documentType={documentType}
-                originalFile={originalFile}
-                initialMatches={onlineMatches}
-                onMatchesUpdated={setOnlineMatches}
+                matches={onlineMatches}
+                cached={onlineCached}
+                loading={onlineLoading}
+                errorMsg={onlineError}
+                onRunSearch={runOnlineCheck}
                 onDraftTakedown={(match) =>
                   setTakedownTarget({ match, documentType })
                 }

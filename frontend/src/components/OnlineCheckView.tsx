@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { OnlineMatch } from '../types';
-import { safeshareApi } from '../services/api';
 import {
   Search,
   ExternalLink,
@@ -12,57 +11,25 @@ import {
 } from 'lucide-react';
 
 interface OnlineCheckViewProps {
-  imageHash: string;
-  documentType: string;
-  originalFile: File | null;
-  initialMatches: OnlineMatch[] | null;
-  onMatchesUpdated: (matches: OnlineMatch[]) => void;
+  matches: OnlineMatch[] | null;
+  cached: boolean;
+  loading: boolean;
+  errorMsg: string | null;
+  onRunSearch: (publicUrl?: string) => void;
   onDraftTakedown: (match: OnlineMatch) => void;
   onBack: () => void;
 }
 
 export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
-  imageHash,
-  documentType,
-  originalFile,
-  initialMatches,
-  onMatchesUpdated,
+  matches,
+  cached,
+  loading,
+  errorMsg,
+  onRunSearch,
   onDraftTakedown,
   onBack,
 }) => {
-  const [matches, setMatches] = useState<OnlineMatch[] | null>(initialMatches);
-  const [cached, setCached] = useState<boolean>(Boolean(initialMatches));
   const [publicUrl, setPublicUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [infoMsg, setInfoMsg] = useState<string | null>(null);
-
-  const handleRunSearch = async () => {
-    setLoading(true);
-    setErrorMsg(null);
-    setInfoMsg(null);
-    try {
-      const res = await safeshareApi.checkOnline({
-        imageHash,
-        documentType,
-        publicImageUrl: publicUrl.trim() || undefined,
-        file: originalFile,
-      });
-
-      if (res.requires_public_url) {
-        setInfoMsg(res.message || 'Public URL required for SerpApi Google Lens lookup.');
-        setMatches(res.matches || []);
-      } else {
-        setMatches(res.matches || []);
-        setCached(res.cached);
-        onMatchesUpdated(res.matches || []);
-      }
-    } catch (err: any) {
-      setErrorMsg(err.response?.data?.detail || 'Online check failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -73,7 +40,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
               Online check
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Search via SerpApi Google Lens to see if this document already appears publicly online. Results are cached by file hash so re-opening does not consume another search.
+              Searches via SerpApi Google Lens automatically to check if this document appears publicly online. Results are cached by file hash so re-opening does not consume another search.
             </p>
           </div>
           <button
@@ -89,7 +56,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
           <div className="md:col-span-8">
             <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              Public image URL (optional — uploaded document is checked directly if blank)
+              Public image URL (optional — uploaded document is searched automatically)
             </label>
             <input
               type="url"
@@ -102,7 +69,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
           <div className="md:col-span-4">
             <button
               type="button"
-              onClick={handleRunSearch}
+              onClick={() => onRunSearch(publicUrl.trim() || undefined)}
               disabled={loading}
               className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center justify-center space-x-2 transition disabled:opacity-60"
             >
@@ -111,7 +78,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
               ) : (
                 <Search className="w-4 h-4" />
               )}
-              <span>{matches !== null ? 'View / Refresh check' : 'Run SerpApi Google Lens'}</span>
+              <span>{loading ? 'Searching Google Lens...' : 'Refresh search'}</span>
             </button>
           </div>
         </div>
@@ -145,17 +112,23 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
             <span>{errorMsg}</span>
           </div>
         )}
-
-        {infoMsg && (
-          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>{infoMsg}</span>
-          </div>
-        )}
       </div>
 
+      {/* Loading Card */}
+      {loading && matches === null && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
+          <Loader2 className="w-6 h-6 animate-spin text-navy-900 mx-auto" />
+          <p className="text-sm font-medium text-navy-900">
+            Searching public web via SerpApi Google Lens...
+          </p>
+          <p className="text-xs text-slate-500">
+            Checking exact and visual matches across indexed webpages.
+          </p>
+        </div>
+      )}
+
       {/* Matches List */}
-      {matches !== null && !infoMsg && (
+      {matches !== null && (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-navy-900">
