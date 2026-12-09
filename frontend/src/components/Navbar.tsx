@@ -1,5 +1,6 @@
 import React from 'react';
-import { Shield, History, Settings, FilePlus } from 'lucide-react';
+import { History, Settings, FilePlus } from 'lucide-react';
+import { SafeShareLogoMark } from './SafeShareLogo';
 
 interface NavbarProps {
   activePage: 'protect' | 'history';
@@ -17,7 +18,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   showNewScan,
 }) => {
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <header className="bg-beige-50 border-b border-beige-300 sticky top-0 z-40">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <button
           type="button"
@@ -25,16 +26,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             onNavigate('protect');
             onNewScan();
           }}
-          className="flex items-center space-x-2.5 text-left focus:outline-none"
+          className="flex items-center space-x-3 text-left focus:outline-none"
         >
-          <div className="w-9 h-9 rounded-lg bg-navy-900 text-white flex items-center justify-center">
-            <Shield className="w-5 h-5" />
-          </div>
+          <SafeShareLogoMark size={38} />
           <div>
-            <span className="font-semibold text-base text-navy-900 tracking-tight block leading-tight">
+            <span className="font-bold text-lg text-navy-900 tracking-tight block leading-none">
               SafeShare
             </span>
-            <span className="text-xs text-slate-500 block leading-tight">
+            <span className="text-[10px] font-semibold tracking-widest uppercase text-beige-600 block mt-1 leading-none">
               Indian Document Privacy
             </span>
           </div>
@@ -46,8 +45,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onNavigate('protect')}
             className={`px-3.5 py-2 rounded-lg text-sm font-medium transition ${
               activePage === 'protect'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:text-navy-900 hover:bg-slate-100'
+                ? 'bg-navy-900 text-beige-50'
+                : 'text-beige-700 hover:text-navy-900 hover:bg-beige-200/70'
             }`}
           >
             Protect
@@ -58,8 +57,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => onNavigate('history')}
             className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center space-x-1.5 transition ${
               activePage === 'history'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:text-navy-900 hover:bg-slate-100'
+                ? 'bg-navy-900 text-beige-50'
+                : 'text-beige-700 hover:text-navy-900 hover:bg-beige-200/70'
             }`}
           >
             <History className="w-4 h-4" />
@@ -69,7 +68,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-navy-900 hover:bg-slate-100 flex items-center space-x-1.5 transition border border-slate-200"
+            className="px-3 py-2 rounded-lg text-sm font-medium text-beige-800 hover:text-navy-900 bg-beige-100 hover:bg-beige-200 flex items-center space-x-1.5 transition border border-beige-300"
           >
             <Settings className="w-4 h-4" />
             <span className="hidden sm:inline">Settings</span>
@@ -79,7 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onNewScan}
-              className="px-3 py-2 rounded-lg text-sm font-medium text-navy-900 bg-slate-100 hover:bg-slate-200 flex items-center space-x-1.5 transition"
+              className="px-3 py-2 rounded-lg text-sm font-medium text-navy-900 bg-beige-200 hover:bg-beige-300/70 flex items-center space-x-1.5 transition border border-beige-300"
             >
               <FilePlus className="w-4 h-4" />
               <span className="hidden sm:inline">New upload</span>

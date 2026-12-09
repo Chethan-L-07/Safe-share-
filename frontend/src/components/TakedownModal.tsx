@@ -56,21 +56,21 @@ Sincerely,
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-2xl w-full overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+    <div className="fixed inset-0 z-50 bg-navy-950/50 flex items-center justify-center p-4">
+      <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-lg max-w-2xl w-full overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-beige-300">
           <div>
             <h3 className="text-base font-semibold text-navy-900">
               Draft takedown request
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-beige-600 mt-0.5">
               Review the email draft and open it in Gmail when ready. SafeShare never sends emails automatically.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-beige-600 hover:text-navy-900 hover:bg-beige-200"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -79,7 +79,7 @@ Sincerely,
 
         <div className="p-6 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-beige-800 mb-1">
               Recipient / Grievance Officer email (optional)
             </label>
             <input
@@ -87,40 +87,40 @@ Sincerely,
               value={recipientEmail}
               onChange={(e) => setRecipientEmail(e.target.value)}
               placeholder="grievance@example.com"
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-900/20 focus:border-navy-900"
+              className="w-full px-3 py-2 text-sm bg-white border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-900/20 focus:border-navy-900"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-beige-800 mb-1">
               Subject
             </label>
             <input
               type="text"
               readOnly
               value={subject}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
+              className="w-full px-3 py-2 text-sm bg-beige-100 border border-beige-300 rounded-lg text-navy-900"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-beige-800 mb-1">
               Removal notice (DPDP Act 2023 &amp; IT Rules 2021)
             </label>
             <textarea
               readOnly
               rows={10}
               value={body}
-              className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 leading-relaxed font-mono"
+              className="w-full px-3 py-2.5 text-xs bg-beige-100 border border-beige-300 rounded-lg text-navy-900 leading-relaxed font-mono"
             />
           </div>
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-beige-100 border-t border-beige-300 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={handleCopy}
-            className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 flex items-center space-x-2 transition"
+            className="px-4 py-2 rounded-lg text-sm font-medium border border-beige-300 bg-beige-50 text-beige-800 hover:bg-beige-200 flex items-center space-x-2 transition"
           >
             {copied ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4" />}
             <span>{copied ? 'Copied' : 'Copy email'}</span>
@@ -130,7 +130,7 @@ Sincerely,
             href={gmailUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center space-x-2 transition"
+            className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center space-x-2 transition"
           >
             <Mail className="w-4 h-4" />
             <span>Open in Gmail</span>

@@ -189,8 +189,8 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   return (
     <div className="space-y-3">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 shadow-sm">
-        <span className="text-xs font-medium text-slate-600">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-beige-50 border border-beige-300 rounded-xl px-4 py-2.5 shadow-sm">
+        <span className="text-xs font-medium text-beige-700">
           {naturalDim.w} × {naturalDim.h} px · {fields.length} regions
         </span>
 
@@ -201,8 +201,8 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
               onClick={() => setShowMaskedPreview((v) => !v)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
                 showMaskedPreview
-                  ? 'bg-navy-900 text-white border-navy-900'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-navy-900 text-beige-50 border-navy-900'
+                  : 'bg-beige-100 text-beige-800 border-beige-300 hover:bg-beige-200'
               }`}
             >
               {showMaskedPreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -219,8 +219,8 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
                 isDrawMode
-                  ? 'bg-navy-900 text-white border-navy-900'
-                  : 'bg-white text-navy-900 border-slate-300 hover:bg-slate-50'
+                  ? 'bg-navy-900 text-beige-50 border-navy-900'
+                  : 'bg-beige-100 text-navy-900 border-beige-300 hover:bg-beige-200'
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -236,7 +236,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className={`relative bg-slate-100 border border-slate-200 rounded-xl p-4 flex justify-center overflow-hidden select-none ${
+        className={`relative bg-beige-200/70 border border-beige-300 rounded-xl p-4 flex justify-center overflow-hidden select-none ${
           isDrawMode ? 'cursor-crosshair' : 'cursor-default'
         }`}
       >
@@ -246,7 +246,7 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
             src={activeSrc}
             alt="Document preview"
             onLoad={syncDimensions}
-            className="block max-h-[560px] w-auto object-contain rounded border border-slate-200 bg-white pointer-events-none select-none"
+            className="block max-h-[560px] w-auto object-contain rounded border border-beige-300 bg-white pointer-events-none select-none"
           />
 
           {/* Manual drawing preview */}

@@ -8,7 +8,7 @@ interface StepBarProps {
   onStepClick?: (step: StepKey) => void;
 }
 
-const STEPS: { key: StepKey; label: string; optional?: boolean }[] = [
+const STEPS: { key: StepKey; label: string }[] = [
   { key: 'UPLOAD', label: 'Upload' },
   { key: 'DETECT', label: 'Detect' },
   { key: 'MASK', label: 'Mask' },
@@ -25,7 +25,7 @@ export const StepBar: React.FC<StepBarProps> = ({
   const currentIdx = STEPS.findIndex((s) => s.key === currentStep);
 
   return (
-    <div className="bg-white border-b border-slate-200">
+    <div className="bg-beige-50 border-b border-beige-300">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5">
         <div className="flex flex-wrap items-center gap-y-2 gap-x-2 sm:gap-x-3">
           {STEPS.map((step, idx) => {
@@ -41,19 +41,19 @@ export const StepBar: React.FC<StepBarProps> = ({
                   onClick={() => canClick && onStepClick?.(step.key)}
                   className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm transition ${
                     isCurrent
-                      ? 'bg-navy-900 text-white font-semibold'
+                      ? 'bg-navy-900 text-beige-50 font-semibold'
                       : isDone
-                      ? 'text-navy-900 font-medium hover:bg-slate-100'
-                      : 'text-slate-400 cursor-default'
+                      ? 'text-navy-900 font-medium hover:bg-beige-200/80'
+                      : 'text-beige-500 cursor-default'
                   }`}
                 >
                   <span
                     className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-semibold border ${
                       isCurrent
-                        ? 'border-white/40 bg-white/15 text-white'
+                        ? 'border-beige-50/40 bg-beige-50/15 text-beige-50'
                         : isDone
-                        ? 'border-navy-900 bg-navy-900 text-white'
-                        : 'border-slate-300 text-slate-400'
+                        ? 'border-navy-900 bg-navy-900 text-beige-50'
+                        : 'border-beige-300 text-beige-500'
                     }`}
                   >
                     {isDone ? <Check className="w-3 h-3" /> : idx + 1}
@@ -62,7 +62,7 @@ export const StepBar: React.FC<StepBarProps> = ({
                 </button>
 
                 {idx < STEPS.length - 1 && (
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-300 flex-shrink-0 hidden sm:block" />
+                  <ArrowRight className="w-3.5 h-3.5 text-beige-400 flex-shrink-0 hidden sm:block" />
                 )}
               </React.Fragment>
             );

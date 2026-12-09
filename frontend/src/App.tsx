@@ -369,7 +369,7 @@ export const App: React.FC = () => {
   const failedCount = maskedResults.filter((r) => r.status === 'FAIL').length;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex flex-col bg-beige-100 text-navy-900">
       <Navbar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -427,12 +427,12 @@ export const App: React.FC = () => {
             {/* STEP 1: UPLOAD */}
             {step === 'UPLOAD' && (
               <div className="max-w-xl mx-auto mt-6">
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-8 space-y-6">
+                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 space-y-6">
                   <div>
                     <h1 className="text-xl font-semibold text-navy-900">
                       Upload document
                     </h1>
-                    <p className="text-sm text-slate-600 mt-1">
+                    <p className="text-sm text-beige-700 mt-1">
                       Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
                     </p>
                   </div>
@@ -452,8 +452,8 @@ export const App: React.FC = () => {
                     onClick={() => fileInputRef.current?.click()}
                     className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition ${
                       isDragging
-                        ? 'border-navy-900 bg-slate-100'
-                        : 'border-slate-300 bg-slate-50 hover:border-navy-600 hover:bg-slate-100/70'
+                        ? 'border-navy-900 bg-beige-200'
+                        : 'border-beige-400 bg-beige-100 hover:border-navy-600 hover:bg-beige-200/60'
                     }`}
                   >
                     <input
@@ -466,13 +466,13 @@ export const App: React.FC = () => {
                         if (file) handleUploadFile(file);
                       }}
                     />
-                    <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
+                    <div className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
                       <Upload className="w-5 h-5" />
                     </div>
                     <p className="text-sm font-medium text-navy-900">
                       Drop document image here, or click to browse
                     </p>
-                    <p className="text-xs text-slate-500 mt-1.5">
+                    <p className="text-xs text-beige-600 mt-1.5">
                       JPG or PNG, up to 10 MB
                     </p>
                   </div>
@@ -482,12 +482,12 @@ export const App: React.FC = () => {
 
             {/* STEP 2: DETECTING */}
             {step === 'DETECT' && (
-              <div className="max-w-lg mx-auto mt-10 bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
+              <div className="max-w-lg mx-auto mt-10 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-10 text-center space-y-3">
                 <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
                 <h2 className="text-base font-semibold text-navy-900">
                   Classifying document and detecting fields
                 </h2>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-beige-700">
                   Validating Indian ID formats and citing printed field labels.
                 </p>
               </div>
@@ -497,17 +497,17 @@ export const App: React.FC = () => {
             {step === 'MASK' && (
               <div className="space-y-6">
                 {/* Document Type Banner */}
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <div className="flex items-center space-x-2.5">
                       <h2 className="text-lg font-semibold text-navy-900">
                         Detected: {documentType}
                       </h2>
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-beige-200 text-beige-800 border border-beige-300">
                         {fields.length} fields found
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-beige-600">
                       Review boxes, adjust or draw missing regions on the image, then mask and verify.
                     </p>
                   </div>
@@ -516,14 +516,14 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => runMaskAndVerify(false)}
-                      className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-navy-900 hover:bg-slate-50 transition"
+                      className="px-4 py-2 rounded-lg text-sm font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 transition"
                     >
                       Mask selected ({fields.filter((f) => f.masked).length})
                     </button>
                     <button
                       type="button"
                       onClick={() => runMaskAndVerify(true)}
-                      className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center space-x-1.5 transition"
+                      className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center space-x-1.5 transition"
                     >
                       <span>Mask all</span>
                       <ArrowRight className="w-4 h-4" />
@@ -550,7 +550,7 @@ export const App: React.FC = () => {
                   {/* Right: Field Checklist & Mask Options */}
                   <div className="lg:col-span-5 space-y-4">
                     {/* Mask Style Control Card */}
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+                    <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-4 space-y-2.5">
                       <label className="block text-xs font-semibold text-navy-900 uppercase tracking-wide">
                         Masking method (all fields)
                       </label>
@@ -568,23 +568,23 @@ export const App: React.FC = () => {
                             onClick={() => handleGlobalMethodChange(opt.id)}
                             className={`px-2.5 py-2 rounded-lg text-xs font-medium border transition ${
                               globalMethod === opt.id
-                                ? 'bg-navy-900 text-white border-navy-900'
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                                ? 'bg-navy-900 text-beige-50 border-navy-900'
+                                : 'bg-beige-100 text-beige-800 border-beige-300 hover:bg-beige-200'
                             }`}
                           >
                             {opt.label}
                           </button>
                         ))}
                       </div>
-                      <p className="text-xs text-slate-600">
+                      <p className="text-xs text-beige-700">
                         Solid black box is the safest — blur and pixelate can sometimes leave partial shapes.
                       </p>
                     </div>
 
                     {/* Field List */}
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-200 max-h-[500px] overflow-y-auto">
+                    <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm divide-y divide-beige-200 max-h-[500px] overflow-y-auto">
                       {fields.length === 0 ? (
-                        <div className="p-6 text-center text-sm text-slate-500">
+                        <div className="p-6 text-center text-sm text-beige-600">
                           No fields detected. Use &ldquo;Draw manual box&rdquo; on the image to select areas to mask.
                         </div>
                       ) : (
@@ -595,7 +595,7 @@ export const App: React.FC = () => {
                               key={field.id}
                               onClick={() => setSelectedFieldId(field.id)}
                               className={`p-4 cursor-pointer transition space-y-2 ${
-                                isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+                                isSelected ? 'bg-beige-200/60' : 'hover:bg-beige-100/70'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -607,13 +607,13 @@ export const App: React.FC = () => {
                                     type="checkbox"
                                     checked={field.masked}
                                     onChange={() => handleToggleMask(field.id)}
-                                    className="mt-0.5 rounded border-slate-300 text-navy-900 focus:ring-navy-900"
+                                    className="mt-0.5 rounded border-beige-400 text-navy-900 focus:ring-navy-900"
                                   />
                                   <div>
                                     <span className="text-sm font-medium text-navy-900 block">
                                       {field.category}
                                     </span>
-                                    <span className="text-xs text-slate-500 block">
+                                    <span className="text-xs text-beige-600 block">
                                       Printed label: {field.printed_label}
                                     </span>
                                   </div>
@@ -626,7 +626,7 @@ export const App: React.FC = () => {
                                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                         : field.format_status === 'Needs review'
                                         ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                        : 'bg-beige-200 text-beige-800 border-beige-300'
                                     }`}
                                   >
                                     {field.format_status}
@@ -638,7 +638,7 @@ export const App: React.FC = () => {
                                       e.stopPropagation();
                                       handleRemoveBox(field.id);
                                     }}
-                                    className="p-1 text-slate-400 hover:text-red-600 rounded"
+                                    className="p-1 text-beige-500 hover:text-red-600 rounded"
                                     title="Remove field"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -647,7 +647,7 @@ export const App: React.FC = () => {
                               </div>
 
                               <div className="flex items-center justify-between pl-6 pt-1 text-xs">
-                                <span className="text-slate-500 font-mono">
+                                <span className="text-beige-600 font-mono">
                                   {field.redacted_preview}
                                 </span>
                                 <select
@@ -656,7 +656,7 @@ export const App: React.FC = () => {
                                   onChange={(e) =>
                                     handleFieldMethodChange(field.id, e.target.value as MaskMethod)
                                   }
-                                  className="border border-slate-300 rounded px-2 py-1 text-xs bg-white text-slate-700"
+                                  className="border border-beige-300 rounded px-2 py-1 text-xs bg-white text-navy-900"
                                 >
                                   <option value="black">Solid black box</option>
                                   <option value="blur">Blur</option>
@@ -677,18 +677,18 @@ export const App: React.FC = () => {
             {step === 'VERIFY' && (
               <div className="space-y-6">
                 {isBusy ? (
-                  <div className="max-w-lg mx-auto mt-10 bg-white rounded-xl border border-slate-200 shadow-sm p-10 text-center space-y-3">
+                  <div className="max-w-lg mx-auto mt-10 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-10 text-center space-y-3">
                     <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
                     <h2 className="text-base font-semibold text-navy-900">
                       Running browser OCR attack test
                     </h2>
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-beige-700">
                       {verifyProgress || 'Reading masked regions to ensure zero characters can be recovered.'}
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-6">
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                    <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-center space-x-3">
                         <div
                           className={`w-10 h-10 rounded-lg flex items-center justify-center border ${
@@ -705,7 +705,7 @@ export const App: React.FC = () => {
                               ? `OCR attack test passed (${passedCount}/${maskedResults.length} masked fields verified)`
                               : `Verification needs attention (${failedCount} field failed)`}
                           </h2>
-                          <p className="text-xs text-slate-600">
+                          <p className="text-xs text-beige-700">
                             Verified directly in your browser using contrast-enhanced Tesseract OCR.
                           </p>
                         </div>
@@ -715,7 +715,7 @@ export const App: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setStep('MASK')}
-                          className="px-4 py-2 rounded-lg text-sm font-medium border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5"
+                          className="px-4 py-2 rounded-lg text-sm font-medium border border-beige-300 bg-beige-100 text-beige-800 hover:bg-beige-200 flex items-center space-x-1.5"
                         >
                           <RotateCcw className="w-4 h-4" />
                           <span>Adjust masks</span>
@@ -726,7 +726,7 @@ export const App: React.FC = () => {
                             setStep('DOWNLOAD');
                             setMaxStepIdx((prev) => Math.max(prev, 4));
                           }}
-                          className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center space-x-1.5"
+                          className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center space-x-1.5"
                         >
                           <span>Proceed to Download</span>
                           <ArrowRight className="w-4 h-4" />
@@ -752,23 +752,23 @@ export const App: React.FC = () => {
                           initialShowMaskedPreview={true}
                           editable={true}
                         />
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-beige-600">
                           Click &ldquo;Show original&rdquo; or &ldquo;Draw manual box&rdquo; to adjust any region — SafeShare automatically re-tests and auto-masks any failed fields on release.
                         </p>
                       </div>
 
-                      <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                        <div className="px-5 py-3.5 border-b border-slate-200">
+                      <div className="lg:col-span-6 bg-beige-50 rounded-xl border border-beige-300 shadow-sm overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-beige-300">
                           <h3 className="text-sm font-semibold text-navy-900">
                             Attack test result per field
                           </h3>
                         </div>
-                        <div className="divide-y divide-slate-200 max-h-[500px] overflow-y-auto">
+                        <div className="divide-y divide-beige-200 max-h-[500px] overflow-y-auto">
                           {verifyResults.map((res) => (
                             <div key={res.field_id} className="px-5 py-3.5 flex items-center justify-between gap-3">
                               <div>
                                 <p className="text-sm font-medium text-navy-900">{res.category}</p>
-                                <p className="text-xs text-slate-500 mt-0.5">{res.detail}</p>
+                                <p className="text-xs text-beige-600 mt-0.5">{res.detail}</p>
                               </div>
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-xs font-medium border flex-shrink-0 ${
@@ -776,7 +776,7 @@ export const App: React.FC = () => {
                                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                     : res.status === 'FAIL'
                                     ? 'bg-red-50 text-red-800 border-red-200'
-                                    : 'bg-slate-100 text-slate-600 border-slate-200'
+                                    : 'bg-beige-200 text-beige-700 border-beige-300'
                                 }`}
                               >
                                 {res.status === 'PASS'
@@ -790,12 +790,12 @@ export const App: React.FC = () => {
                         </div>
 
                         {verifyAttempts.length > 0 && (
-                          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 space-y-1.5">
+                          <div className="px-5 py-3.5 bg-beige-100 border-t border-beige-300 space-y-1.5">
                             <p className="text-xs font-semibold text-navy-900">
                               Automatic verification log ({verifyAttempts.length} pass{verifyAttempts.length > 1 ? 'es' : ''})
                             </p>
                             {verifyAttempts.map((att) => (
-                              <p key={att.iteration} className="text-xs text-slate-600">
+                              <p key={att.iteration} className="text-xs text-beige-700">
                                 Pass {att.iteration}: {att.action}
                               </p>
                             ))}
@@ -811,13 +811,13 @@ export const App: React.FC = () => {
             {/* STEP 5: DOWNLOAD */}
             {step === 'DOWNLOAD' && (
               <div className="max-w-3xl mx-auto space-y-6">
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
-                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
+                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-6 sm:p-8 space-y-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-beige-300 pb-5">
                     <div>
                       <h2 className="text-xl font-semibold text-navy-900">
                         Ready to download
                       </h2>
-                      <p className="text-sm text-slate-600 mt-1">
+                      <p className="text-sm text-beige-700 mt-1">
                         Document type: <strong className="text-navy-900">{documentType}</strong> · {passedCount}/{maskedResults.length} masked regions passed OCR attack verification.
                       </p>
                     </div>
@@ -830,34 +830,34 @@ export const App: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-4">
+                    <div className="p-5 rounded-xl border border-beige-300 bg-beige-100 flex flex-col justify-between space-y-4">
                       <div>
                         <h3 className="text-sm font-semibold text-navy-900">Protected PNG</h3>
-                        <p className="text-xs text-slate-600 mt-1">
+                        <p className="text-xs text-beige-700 mt-1">
                           Clean PNG exported directly from your browser canvas with selected masks baked into pixels.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={handleDownloadProtectedPng}
-                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-white flex items-center justify-center space-x-2 transition"
+                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center justify-center space-x-2 transition"
                       >
                         <Download className="w-4 h-4" />
                         <span>Download Protected PNG</span>
                       </button>
                     </div>
 
-                    <div className="p-5 rounded-xl border border-slate-200 bg-slate-50 flex flex-col justify-between space-y-4">
+                    <div className="p-5 rounded-xl border border-beige-300 bg-beige-100 flex flex-col justify-between space-y-4">
                       <div>
                         <h3 className="text-sm font-semibold text-navy-900">Audit Report PDF</h3>
-                        <p className="text-xs text-slate-600 mt-1">
+                        <p className="text-xs text-beige-700 mt-1">
                           One-page compliance report showing document type, format checks, masks applied, and OCR results. Never contains raw sensitive values.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={handleDownloadAuditPdf}
-                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium border border-slate-300 bg-white hover:bg-slate-100 text-navy-900 flex items-center justify-center space-x-2 transition"
+                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium border border-beige-300 bg-beige-50 hover:bg-beige-200 text-navy-900 flex items-center justify-center space-x-2 transition"
                       >
                         <FileText className="w-4 h-4" />
                         <span>Download Audit PDF</span>
@@ -866,19 +866,19 @@ export const App: React.FC = () => {
                   </div>
 
                   {/* Step 6: Online Check */}
-                  <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                  <div className="pt-2 border-t border-beige-300 flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-medium text-navy-900">
                         Check if this document is exposed online
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-beige-600">
                         Run a reverse image check via SerpApi Google Lens or manual links and draft takedown emails.
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={openOnlineCheck}
-                      className="px-4 py-2 rounded-lg text-sm font-medium border border-navy-900 text-navy-900 hover:bg-navy-50 flex items-center space-x-2 transition"
+                      className="px-4 py-2 rounded-lg text-sm font-medium border border-navy-900 text-navy-900 hover:bg-beige-200 flex items-center space-x-2 transition"
                     >
                       <Search className="w-4 h-4" />
                       <span>Online Check</span>

@@ -7,6 +7,6 @@
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased selection:bg-navy-900 selection:text-white;
+    @apply bg-beige-100 text-navy-900 antialiased selection:bg-navy-900 selection:text-beige-50;
   }
 }

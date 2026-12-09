@@ -34,14 +34,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-md w-full overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-navy-950/50 flex items-center justify-center p-4">
+      <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-lg max-w-md w-full overflow-hidden">
+        <div className="px-6 py-4 border-b border-beige-300 flex items-center justify-between">
           <h3 className="text-base font-semibold text-navy-900">Provider settings</h3>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-navy-900 hover:bg-slate-100"
+            className="p-1.5 rounded-lg text-beige-600 hover:text-navy-900 hover:bg-beige-200"
           >
             <X className="w-4 h-4" />
           </button>
@@ -49,46 +49,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
 
         <div className="p-6 space-y-5">
           {!settings ? (
-            <div className="flex items-center space-x-2 text-sm text-slate-600">
+            <div className="flex items-center space-x-2 text-sm text-beige-700">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Loading server configuration...</span>
             </div>
           ) : (
             <>
               <div className="space-y-3 text-sm">
-                <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Primary vision provider (OpenAI)</span>
+                <div className="flex items-center justify-between py-2 border-b border-beige-200">
+                  <span className="text-beige-700">Primary vision provider (OpenAI)</span>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${
                       settings.primary_configured
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-beige-200 text-beige-700'
                     }`}
                   >
                     {settings.primary_configured ? 'Configured' : 'Not set'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">Gemini API secret</span>
+                <div className="flex items-center justify-between py-2 border-b border-beige-200">
+                  <span className="text-beige-700">Gemini API secret</span>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${
                       settings.gemini_configured
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-beige-200 text-beige-700'
                     }`}
                   >
                     {settings.gemini_configured ? 'Configured' : 'Not set'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-600">SerpApi (Online Check)</span>
+                <div className="flex items-center justify-between py-2 border-b border-beige-200">
+                  <span className="text-beige-700">SerpApi (Online Check)</span>
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-medium ${
                       settings.serpapi_configured
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        : 'bg-beige-200 text-beige-700'
                     }`}
                   >
                     {settings.serpapi_configured ? 'Configured' : 'Not set'}
@@ -96,10 +96,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-4">
+              <div className="p-4 rounded-xl border border-beige-300 bg-beige-100 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium text-navy-900">Gemini fallback provider</p>
-                  <p className="text-xs text-slate-600 mt-0.5">
+                  <p className="text-xs text-beige-700 mt-0.5">
                     Switched off by default. Turn on to allow server-side Gemini vision when the primary provider is unavailable.
                   </p>
                 </div>
@@ -109,11 +109,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                   onClick={handleToggleGemini}
                   aria-pressed={settings.gemini_fallback_enabled}
                   className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-                    settings.gemini_fallback_enabled ? 'bg-navy-900' : 'bg-slate-300'
+                    settings.gemini_fallback_enabled ? 'bg-navy-900' : 'bg-beige-400'
                   }`}
                 >
                   <span
-                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-beige-50 shadow transition ${
                       settings.gemini_fallback_enabled ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
@@ -125,11 +125,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
           {errorMsg && <p className="text-xs text-red-600">{errorMsg}</p>}
         </div>
 
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 text-right">
+        <div className="px-6 py-3.5 bg-beige-100 border-t border-beige-300 text-right">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 text-white hover:bg-navy-800"
+            className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 text-beige-50 hover:bg-navy-800"
           >
             Done
           </button>
