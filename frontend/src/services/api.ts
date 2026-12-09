@@ -103,6 +103,7 @@ export const safeshareApi = {
     imageHash: string;
     documentType: string;
     publicImageUrl?: string;
+    forceRefresh?: boolean;
     file?: File | null;
   }): Promise<{
     image_hash: string;
@@ -116,6 +117,9 @@ export const safeshareApi = {
     formData.append('document_type', params.documentType);
     if (params.publicImageUrl) {
       formData.append('public_image_url', params.publicImageUrl);
+    }
+    if (params.forceRefresh) {
+      formData.append('force_refresh', 'true');
     }
     if (params.file) {
       formData.append('file', params.file);

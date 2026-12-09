@@ -1,3 +1,4 @@
+from datetime import datetime
 import hashlib
 import io
 import secrets
@@ -225,6 +226,7 @@ async def check_online_exposure(
     image_hash: Optional[str] = Form(None),
     document_type: Optional[str] = Form(None),
     public_image_url: Optional[str] = Form(None),
+    force_refresh: Optional[bool] = Form(False),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
 ):
@@ -241,9 +243,9 @@ async def check_online_exposure(
     if not image_hash:
         raise HTTPException(status_code=400, detail="Provide an image hash, file, or public image URL.")
 
-    # 1. Return cached result if already searched before (never spends another SerpApi call)
+    # 1. Return cached result if already searched before unless refresh explicitly requested
     cached = db.query(OnlineCheckCache).filter(OnlineCheckCache.image_hash == image_hash).first()
-    if cached is not None:
+    if cached is not None and not force_refresh:
         return {
             "image_hash": image_hash,
             "cached": True,
@@ -259,14 +261,14 @@ async def check_online_exposure(
             detail="SERPAPI_API_KEY is not configured on the server.",
         )
 
-    # 3. Call SerpApi Google Lens API using public URL OR native SerpApi /image upload (works on localhost)
+    # 3. Call SerpApi Google Lens API (exact_matches only, so generic visual look-alikes are excluded)
     target_url = (public_image_url or "").strip()
 
     try:
         async with httpx.AsyncClient(timeout=45.0) as client:
             lens_params: Dict[str, str] = {
                 "engine": "google_lens",
-                "type": "all",
+                "type": "exact_matches",
                 "api_key": serpapi_key,
             }
 
@@ -304,12 +306,11 @@ async def check_online_exposure(
 
     combined_raw = []
     seen_links = set()
-    for bucket in (data.get("exact_matches") or [], data.get("visual_matches") or []):
-        for item in bucket:
-            link = item.get("link")
-            if link and link not in seen_links:
-                seen_links.add(link)
-                combined_raw.append(item)
+    for item in (data.get("exact_matches") or []):
+        link = item.get("link")
+        if link and link not in seen_links:
+            seen_links.add(link)
+            combined_raw.append(item)
 
     matches: List[Dict[str, Any]] = []
     for idx, item in enumerate(combined_raw[:20], start=1):
@@ -321,13 +322,18 @@ async def check_online_exposure(
             "thumbnail": item.get("thumbnail") or "",
         })
 
-    # 5. Cache matches by image hash so re-opening doesn't consume another search
-    cache_row = OnlineCheckCache(
-        image_hash=image_hash,
-        document_type=document_type,
-        matches=matches,
-    )
-    db.add(cache_row)
+    # 5. Cache exact matches by image hash so re-opening doesn't consume another search
+    if cached is not None:
+        cached.document_type = document_type
+        cached.matches = matches
+        cached.created_at = datetime.utcnow()
+    else:
+        cache_row = OnlineCheckCache(
+            image_hash=image_hash,
+            document_type=document_type,
+            matches=matches,
+        )
+        db.add(cache_row)
     db.commit()
 
     return {

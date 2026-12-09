@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { OnlineMatch } from '../types';
 import {
   Search,
@@ -15,7 +15,7 @@ interface OnlineCheckViewProps {
   cached: boolean;
   loading: boolean;
   errorMsg: string | null;
-  onRunSearch: (publicUrl?: string) => void;
+  onRunSearch: (forceRefresh?: boolean) => void;
   onDraftTakedown: (match: OnlineMatch) => void;
   onBack: () => void;
 }
@@ -29,8 +29,6 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
   onDraftTakedown,
   onBack,
 }) => {
-  const [publicUrl, setPublicUrl] = useState('');
-
   return (
     <div className="space-y-6">
       <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-6 space-y-5">
@@ -40,7 +38,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
               Online check
             </h2>
             <p className="text-sm text-beige-700 mt-1">
-              Searches via SerpApi Google Lens automatically to check if this document appears publicly online. Results are cached by file hash so re-opening does not consume another search.
+              Automatically checks your uploaded document for exact public web matches via SerpApi Google Lens — no link required. Results are cached by file hash so re-opening does not consume another search.
             </p>
           </div>
           <button
@@ -53,57 +51,43 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <div className="md:col-span-8">
-            <label className="block text-xs font-medium text-beige-800 mb-1.5">
-              Public image URL (optional — uploaded document is searched automatically)
-            </label>
-            <input
-              type="url"
-              value={publicUrl}
-              onChange={(e) => setPublicUrl(e.target.value)}
-              placeholder="https://example.com/suspected-exposed-image.jpg"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-navy-900/20 focus:border-navy-900"
-            />
-          </div>
-          <div className="md:col-span-4">
-            <button
-              type="button"
-              onClick={() => onRunSearch(publicUrl.trim() || undefined)}
-              disabled={loading}
-              className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center justify-center space-x-2 transition disabled:opacity-60"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Manual Backups */}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-medium text-beige-600">Manual backups:</span>
+            <a
+              href="https://lens.google.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 flex items-center space-x-1.5"
             >
-              {loading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Search className="w-4 h-4" />
-              )}
-              <span>{loading ? 'Searching Google Lens...' : 'Refresh search'}</span>
-            </button>
+              <span>Check on Google Lens</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href="https://tineye.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 flex items-center space-x-1.5"
+            >
+              <span>Check on TinEye</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
-        </div>
 
-        {/* Manual Backups */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <span className="text-xs font-medium text-beige-600">Manual backups:</span>
-          <a
-            href="https://lens.google.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 flex items-center space-x-1.5"
+          <button
+            type="button"
+            onClick={() => onRunSearch(true)}
+            disabled={loading}
+            className="px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center justify-center space-x-2 transition disabled:opacity-60"
           >
-            <span>Check on Google Lens</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-          <a
-            href="https://tineye.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-lg text-xs font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 flex items-center space-x-1.5"
-          >
-            <span>Check on TinEye</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+            {loading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Search className="w-4 h-4" />
+            )}
+            <span>{loading ? 'Searching exact matches...' : 'Refresh search'}</span>
+          </button>
         </div>
 
         {errorMsg && (
@@ -119,10 +103,10 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
         <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-10 text-center space-y-3">
           <Loader2 className="w-6 h-6 animate-spin text-navy-900 mx-auto" />
           <p className="text-sm font-medium text-navy-900">
-            Searching public web via SerpApi Google Lens...
+            Searching exact public matches via SerpApi Google Lens...
           </p>
           <p className="text-xs text-beige-600">
-            Checking exact and visual matches across indexed webpages.
+            Checking exact document matches across indexed webpages.
           </p>
         </div>
       )}
@@ -132,7 +116,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
         <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-beige-300 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-navy-900">
-              Matching pages ({matches.length})
+              Exact matching pages ({matches.length})
             </h3>
             {cached && (
               <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-beige-200 text-beige-800 border border-beige-300">
@@ -143,8 +127,8 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
           </div>
 
           {matches.length === 0 ? (
-            <div className="p-8 text-center text-sm text-beige-700">
-              No matching public pages were returned for this document.
+            <div className="p-8 text-center text-sm text-emerald-700 bg-emerald-50/50">
+              No exact public matches found — this document did not appear on indexed public webpages.
             </div>
           ) : (
             <div className="divide-y divide-beige-200">

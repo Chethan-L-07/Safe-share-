@@ -327,15 +327,15 @@ export const App: React.FC = () => {
     });
   };
 
-  const runOnlineCheck = async (customPublicUrl?: string) => {
-    if (onlineLoading || (!imageHash && !originalFile && !customPublicUrl)) return;
+  const runOnlineCheck = async (forceRefresh = false) => {
+    if (onlineLoading || (!imageHash && !originalFile)) return;
     setOnlineLoading(true);
     setOnlineError(null);
     try {
       const res = await safeshareApi.checkOnline({
         imageHash,
         documentType,
-        publicImageUrl: customPublicUrl,
+        forceRefresh,
         file: originalFile,
       });
       setOnlineMatches(res.matches || []);
@@ -351,7 +351,7 @@ export const App: React.FC = () => {
     setStep('ONLINE_CHECK');
     setMaxStepIdx((prev) => Math.max(stepIndexMap.ONLINE_CHECK, prev));
     if (onlineMatches === null && !onlineLoading) {
-      runOnlineCheck();
+      runOnlineCheck(false);
     }
   };
 
