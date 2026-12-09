@@ -1,12 +1,14 @@
+import asyncio
 from datetime import datetime
 import hashlib
 import io
+import math
 import secrets
 import time
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request, Response
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -198,7 +200,7 @@ def serve_ephemeral_lens_image(token: str):
 
 def _prepare_serpapi_jpeg(file_bytes: bytes, max_bytes: int = 470_000) -> bytes:
     """Compress uploaded image strictly in memory to <= 470 KB JPEG for SerpApi Image API (500 KB limit)."""
-    img = Image.open(io.BytesIO(file_bytes))
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes)))
     if img.mode not in ("RGB", "L"):
         img = img.convert("RGB")
 
@@ -218,6 +220,76 @@ def _prepare_serpapi_jpeg(file_bytes: bytes, max_bytes: int = 470_000) -> bytes:
             if len(out) <= max_bytes:
                 return out
     return out
+
+
+def _image_similarity(ref_rgb: Image.Image, cand_rgb: Image.Image) -> Tuple[float, float, float]:
+    """Return (aspect_diff, normalized_cross_correlation, color_mae) between two RGB images."""
+    ar_ref = ref_rgb.width / max(1, ref_rgb.height)
+    ar_cand = cand_rgb.width / max(1, cand_rgb.height)
+    ar_diff = abs(ar_ref - ar_cand) / max(ar_ref, ar_cand)
+
+    a_bytes = ref_rgb.resize((32, 32), Image.Resampling.BILINEAR).tobytes()
+    b_bytes = cand_rgb.resize((32, 32), Image.Resampling.BILINEAR).tobytes()
+
+    ga: List[float] = []
+    gb: List[float] = []
+    color_diff_sum = 0
+    for i in range(0, len(a_bytes), 3):
+        r1, g1, bl1 = a_bytes[i], a_bytes[i + 1], a_bytes[i + 2]
+        r2, g2, bl2 = b_bytes[i], b_bytes[i + 1], b_bytes[i + 2]
+        ga.append(0.299 * r1 + 0.587 * g1 + 0.114 * bl1)
+        gb.append(0.299 * r2 + 0.587 * g2 + 0.114 * bl2)
+        color_diff_sum += abs(r1 - r2) + abs(g1 - g2) + abs(bl1 - bl2)
+
+    n = len(ga)
+    ma = sum(ga) / n
+    mb = sum(gb) / n
+    da = [x - ma for x in ga]
+    db = [x - mb for x in gb]
+    denom = math.sqrt(sum(x * x for x in da) * sum(x * x for x in db)) or 1.0
+    ncc = sum(x * y for x, y in zip(da, db)) / denom
+    mae = color_diff_sum / (n * 3 * 255.0)
+    return ar_diff, ncc, mae
+
+
+async def _filter_verified_exact_matches(
+    client: httpx.AsyncClient,
+    ref_bytes: bytes,
+    raw_items: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Verify SerpApi exact_matches thumbnails against the uploaded image to exclude near-similar/different photos."""
+    ref_rgb = ImageOps.exif_transpose(Image.open(io.BytesIO(ref_bytes))).convert("RGB")
+    candidates = raw_items[:40]
+
+    async def _fetch_thumb(url: str) -> Optional[bytes]:
+        if not url:
+            return None
+        try:
+            r = await client.get(url, timeout=8.0)
+            if r.status_code == 200:
+                return r.content
+        except Exception:
+            return None
+        return None
+
+    thumb_blobs = await asyncio.gather(
+        *[_fetch_thumb(item.get("thumbnail") or "") for item in candidates]
+    )
+
+    verified: List[Tuple[float, float, int, Dict[str, Any]]] = []
+    for idx, (item, blob) in enumerate(zip(candidates, thumb_blobs)):
+        if not blob:
+            continue
+        try:
+            cand_rgb = ImageOps.exif_transpose(Image.open(io.BytesIO(blob))).convert("RGB")
+        except Exception:
+            continue
+        ar_diff, ncc, mae = _image_similarity(ref_rgb, cand_rgb)
+        if ar_diff <= 0.12 and ncc >= 0.94 and mae <= 0.065:
+            verified.append((ncc, -mae, -idx, item))
+
+    verified.sort(reverse=True)
+    return [entry[3] for entry in verified[:20]]
 
 
 @router.post("/online-check")
@@ -295,6 +367,19 @@ async def check_online_exposure(
             )
             resp.raise_for_status()
             data = resp.json()
+
+            combined_raw = []
+            seen_links = set()
+            for item in (data.get("exact_matches") or []):
+                link = item.get("link")
+                if link and link not in seen_links:
+                    seen_links.add(link)
+                    combined_raw.append(item)
+
+            if file_bytes and combined_raw:
+                combined_raw = await _filter_verified_exact_matches(
+                    client, file_bytes, combined_raw
+                )
     except HTTPException:
         raise
     except httpx.HTTPStatusError as exc:
@@ -303,14 +388,6 @@ async def check_online_exposure(
         raise HTTPException(status_code=502, detail=f"Failed to query SerpApi: {str(exc)}")
     finally:
         del file_bytes
-
-    combined_raw = []
-    seen_links = set()
-    for item in (data.get("exact_matches") or []):
-        link = item.get("link")
-        if link and link not in seen_links:
-            seen_links.add(link)
-            combined_raw.append(item)
 
     matches: List[Dict[str, Any]] = []
     for idx, item in enumerate(combined_raw[:20], start=1):
