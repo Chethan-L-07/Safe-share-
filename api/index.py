@@ -1,5 +1,6 @@
 import os
 import sys
+import types
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -13,13 +14,27 @@ if str(BACKEND_DIR) not in sys.path:
 if os.getenv("VERCEL") and not os.getenv("DATABASE_URL"):
     os.environ["DATABASE_URL"] = "sqlite:////tmp/safeshare.db"
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
-from app.database import Base, engine
-from app.models.scan_history import ScanHistory, OnlineCheckCache, AppSetting  # noqa: F401
-from app.api.safeshare_v2 import router as safeshare_v2_router
+def _register_namespace_stub(name: str, pkg_dir: Path) -> None:
+    """Prevent heavy legacy v1 __init__.py side effects (cv2/numpy) on serverless import."""
+    if name not in sys.modules:
+        mod = types.ModuleType(name)
+        mod.__path__ = [str(pkg_dir)]
+        sys.modules[name] = mod
+
+
+import app  # noqa: E402
+_register_namespace_stub("app.api", BACKEND_DIR / "app" / "api")
+_register_namespace_stub("app.ai", BACKEND_DIR / "app" / "ai")
+_register_namespace_stub("app.models", BACKEND_DIR / "app" / "models")
+
+from fastapi import FastAPI  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.database import Base, engine  # noqa: E402
+from app.models.scan_history import ScanHistory, OnlineCheckCache, AppSetting  # noqa: F401, E402
+from app.api.safeshare_v2 import router as safeshare_v2_router  # noqa: E402
 
 Base.metadata.create_all(bind=engine)
 
