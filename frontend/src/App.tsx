@@ -13,12 +13,18 @@ import { renderMaskedCanvas } from './utils/canvasMasker';
 import { runClosedLoopBrowserVerification } from './utils/ocrVerifier';
 import { downloadAuditReportPdf } from './utils/pdfAuditReport';
 import { Navbar } from './components/Navbar';
-import { StepBar } from './components/StepBar';
 import { MaskCanvas } from './components/MaskCanvas';
 import { OnlineCheckView } from './components/OnlineCheckView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { TakedownModal } from './components/TakedownModal';
+import { UploadIdWireframes } from './components/UploadIdWireframes';
+import {
+  DOCUMENT_THEMES,
+  DocumentThemeConfig,
+  QuickMaskPreset,
+  getDocumentTheme,
+} from './utils/docThemes';
 import {
   Upload,
   Loader2,
@@ -89,7 +95,6 @@ export const App: React.FC = () => {
 
   // Core flow state (original image remains strictly in browser memory)
   const [step, setStep] = useState<StepKey>('UPLOAD');
-  const [maxStepIdx, setMaxStepIdx] = useState<number>(0);
 
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [originalUrl, setOriginalUrl] = useState<string>('');
@@ -101,7 +106,6 @@ export const App: React.FC = () => {
   const fieldsRef = useRef<DetectedField[]>([]);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [globalMethod, setGlobalMethod] = useState<MaskMethod>('black');
-  const [masksDirty, setMasksDirty] = useState<boolean>(false);
 
   const [maskedDataUrl, setMaskedDataUrl] = useState<string | null>(null);
   const [verifyResults, setVerifyResults] = useState<FieldVerifyResult[]>([]);
@@ -121,6 +125,7 @@ export const App: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedUploadHint, setSelectedUploadHint] = useState<DocumentThemeConfig['id'] | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -130,11 +135,10 @@ export const App: React.FC = () => {
     };
   }, [originalUrl]);
 
-  const updateFields = (updater: (prev: DetectedField[]) => DetectedField[], markDirty = true) => {
+  const updateFields = (updater: (prev: DetectedField[]) => DetectedField[]) => {
     const next = updater(fieldsRef.current);
     fieldsRef.current = next;
     setFields(next);
-    if (markDirty) setMasksDirty(true);
     return next;
   };
 
@@ -149,7 +153,6 @@ export const App: React.FC = () => {
     setFields([]);
     setSelectedFieldId(null);
     setGlobalMethod('black');
-    setMasksDirty(false);
     setMaskedDataUrl(null);
     setVerifyResults([]);
     setVerifyAttempts([]);
@@ -160,8 +163,8 @@ export const App: React.FC = () => {
     setOnlineLoading(false);
     setOnlineError(null);
     setErrorMsg(null);
+    setSelectedUploadHint(null);
     setStep('UPLOAD');
-    setMaxStepIdx(0);
   };
 
   const handleUploadFile = async (file: File) => {
@@ -187,7 +190,6 @@ export const App: React.FC = () => {
     setOnlineMatches(null);
 
     setStep('DETECT');
-    setMaxStepIdx(1);
     setIsBusy(true);
 
     try {
@@ -223,10 +225,8 @@ export const App: React.FC = () => {
 
       fieldsRef.current = initializedFields;
       setFields(initializedFields);
-      setMasksDirty(true);
       setSelectedFieldId(initializedFields[0]?.id || null);
       setStep('MASK');
-      setMaxStepIdx(2);
     } catch (err: any) {
       const detail = err.response?.data?.detail;
       const status = err.response?.status;
@@ -238,7 +238,6 @@ export const App: React.FC = () => {
           : err.message || 'Document analysis failed. Check Settings or server logs.';
       setErrorMsg(detail || fallbackMsg);
       setStep('UPLOAD');
-      setMaxStepIdx(0);
     } finally {
       setIsBusy(false);
     }
@@ -273,6 +272,20 @@ export const App: React.FC = () => {
   const handleGlobalMethodChange = (method: MaskMethod) => {
     setGlobalMethod(method);
     updateFields((prev) => prev.map((f) => ({ ...f, mask_method: method })));
+  };
+
+  const applyQuickMaskPreset = (preset: QuickMaskPreset) => {
+    if (preset.categories === 'ALL') {
+      updateFields((prev) => prev.map((f) => ({ ...f, masked: true })));
+      return;
+    }
+    const targets = new Set(preset.categories);
+    updateFields((prev) =>
+      prev.map((f) => ({
+        ...f,
+        masked: targets.has(f.category),
+      }))
+    );
   };
 
   const handleUpdateBox = (id: string, bbox: BoundingBox) => {
@@ -316,7 +329,6 @@ export const App: React.FC = () => {
 
     setErrorMsg(null);
     setStep('VERIFY');
-    setMaxStepIdx((prev) => Math.max(prev, 3));
     setIsBusy(true);
     setVerifyAttempts([]);
     setVerifyProgress('Running browser OCR attack verification loop...');
@@ -331,7 +343,6 @@ export const App: React.FC = () => {
 
       fieldsRef.current = loopResult.finalFields;
       setFields(loopResult.finalFields);
-      setMasksDirty(false);
       setMaskedDataUrl(loopResult.finalDataUrl);
       setVerifyResults(loopResult.results);
       setVerifyAttempts(loopResult.attempts);
@@ -417,27 +428,26 @@ export const App: React.FC = () => {
 
   const openOnlineCheck = () => {
     setStep('ONLINE_CHECK');
-    setMaxStepIdx((prev) => Math.max(stepIndexMap.ONLINE_CHECK, prev));
     if (onlineMatches === null && !onlineLoading) {
       runOnlineCheck(false);
     }
-  };
-
-  const stepIndexMap: Record<StepKey, number> = {
-    UPLOAD: 0,
-    DETECT: 1,
-    MASK: 2,
-    VERIFY: 3,
-    DOWNLOAD: 4,
-    ONLINE_CHECK: 5,
   };
 
   const maskedResults = verifyResults.filter((r) => r.masked);
   const passedCount = maskedResults.filter((r) => r.status === 'PASS').length;
   const failedCount = maskedResults.filter((r) => r.status === 'FAIL').length;
 
+  const activeTheme = documentType
+    ? getDocumentTheme(documentType)
+    : selectedUploadHint
+    ? DOCUMENT_THEMES[selectedUploadHint]
+    : DOCUMENT_THEMES.default;
+
   return (
-    <div className="min-h-screen flex flex-col bg-beige-100 text-navy-900">
+    <div
+      style={activeTheme.cssVars as React.CSSProperties}
+      className="min-h-screen flex flex-col bg-beige-100 text-navy-900 transition-colors duration-500"
+    >
       <Navbar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -445,25 +455,6 @@ export const App: React.FC = () => {
         onNewScan={resetAll}
         showNewScan={step !== 'UPLOAD'}
       />
-
-      {activePage === 'protect' && (
-        <StepBar
-          currentStep={step}
-          maxReachedIndex={maxStepIdx}
-          onStepClick={(target) => {
-            if (isBusy) return;
-            if ((target === 'VERIFY' || target === 'DOWNLOAD') && masksDirty) {
-              runMaskAndVerify(false);
-              return;
-            }
-            if (target === 'ONLINE_CHECK') {
-              openOnlineCheck();
-              return;
-            }
-            setStep(target);
-          }}
-        />
-      )}
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
         {activePage === 'history' ? (
@@ -473,7 +464,7 @@ export const App: React.FC = () => {
             }
           />
         ) : (
-          <>
+          <div key={step} className="animate-step-enter">
             {errorMsg && (
               <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center space-x-2.5">
@@ -494,15 +485,34 @@ export const App: React.FC = () => {
 
             {/* STEP 1: UPLOAD */}
             {step === 'UPLOAD' && (
-              <div className="max-w-xl mx-auto mt-6">
-                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 space-y-6">
-                  <div>
-                    <h1 className="text-xl font-semibold text-navy-900">
-                      Upload document
-                    </h1>
-                    <p className="text-sm text-beige-700 mt-1">
-                      Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
-                    </p>
+              <div className="max-w-2xl mx-auto mt-4 space-y-5">
+                <div
+                  style={{ borderColor: 'var(--doc-border)' }}
+                  className="bg-beige-50 rounded-xl border shadow-sm p-8 space-y-6 transition-colors duration-300"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-beige-600 mb-1">
+                        Upload your document
+                      </p>
+                      <h1 className="text-xl font-semibold text-navy-900">
+                        Upload document
+                      </h1>
+                      <p className="text-sm text-beige-700 mt-1">
+                        Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
+                      </p>
+                    </div>
+                    {selectedUploadHint && (
+                      <span
+                        style={{
+                          backgroundColor: activeTheme.cssVars['--doc-chip-bg'],
+                          color: activeTheme.cssVars['--doc-chip-text'],
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                      >
+                        {activeTheme.badgeText}
+                      </span>
+                    )}
                   </div>
 
                   <div
@@ -518,11 +528,12 @@ export const App: React.FC = () => {
                       if (file) handleUploadFile(file);
                     }}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition ${
+                    style={
                       isDragging
-                        ? 'border-navy-900 bg-beige-200'
-                        : 'border-beige-400 bg-beige-100 hover:border-navy-600 hover:bg-beige-200/60'
-                    }`}
+                        ? { borderColor: 'var(--doc-primary)', backgroundColor: 'var(--doc-soft)' }
+                        : { borderColor: 'var(--doc-border)' }
+                    }
+                    className="border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition bg-beige-100 hover:bg-beige-200/60"
                   >
                     <input
                       ref={fileInputRef}
@@ -534,7 +545,10 @@ export const App: React.FC = () => {
                         if (file) handleUploadFile(file);
                       }}
                     />
-                    <div className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
+                    <div
+                      style={{ color: 'var(--doc-primary)' }}
+                      className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 mx-auto flex items-center justify-center mb-4 shadow-sm"
+                    >
                       <Upload className="w-5 h-5" />
                     </div>
                     <p className="text-sm font-medium text-navy-900">
@@ -544,29 +558,89 @@ export const App: React.FC = () => {
                       JPG or PNG, up to 10 MB
                     </p>
                   </div>
+
+                  <UploadIdWireframes
+                    selectedThemeId={selectedUploadHint}
+                    onSelectCard={(id) =>
+                      setSelectedUploadHint((prev) => (prev === id ? null : id))
+                    }
+                    onDirectUpload={() => fileInputRef.current?.click()}
+                  />
                 </div>
               </div>
             )}
 
             {/* STEP 2: DETECTING */}
             {step === 'DETECT' && (
-              <div className="max-w-lg mx-auto mt-10 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-10 text-center space-y-3">
-                <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
+              <div className="max-w-lg mx-auto mt-6 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 text-center space-y-4">
+                <div className="flex items-center justify-center space-x-2">
+                  <Loader2
+                    style={{ color: 'var(--doc-primary)' }}
+                    className="w-5 h-5 animate-spin"
+                  />
+                  <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
+                    Detecting
+                  </p>
+                </div>
                 <h2 className="text-base font-semibold text-navy-900">
                   Classifying document and detecting fields
                 </h2>
                 <p className="text-sm text-beige-700">
                   Validating Indian ID formats and citing printed field labels.
                 </p>
+
+                {originalUrl && (
+                  <div className="relative inline-block overflow-hidden rounded-lg border border-beige-300 bg-white mt-2">
+                    <img
+                      src={originalUrl}
+                      alt="Scanning document"
+                      className="max-h-64 w-auto object-contain block opacity-90"
+                    />
+                    <div
+                      style={{ backgroundColor: 'var(--doc-accent)' }}
+                      className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm pointer-events-none"
+                    />
+                  </div>
+                )}
+
+                {selectedUploadHint && (
+                  <div
+                    style={{
+                      backgroundColor: activeTheme.cssVars['--doc-soft'],
+                      borderColor: activeTheme.cssVars['--doc-border'],
+                    }}
+                    className="text-left p-3 rounded-lg border text-xs text-navy-900"
+                  >
+                    <span className="font-semibold block">{activeTheme.guidanceTitle}</span>
+                    <span className="text-beige-700">{activeTheme.guidanceText}</span>
+                  </div>
+                )}
               </div>
             )}
 
             {/* STEP 3: DETECTED + MASK */}
             {step === 'MASK' && (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 {/* Document Type Banner */}
-                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-                  <div className="space-y-0.5">
+                <div
+                  style={{ borderColor: 'var(--doc-border)' }}
+                  className="bg-beige-50 rounded-xl border shadow-sm px-6 py-4 flex flex-wrap items-center justify-between gap-4 transition-colors duration-500"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
+                        Mask sensitive fields
+                      </p>
+                      <span
+                        style={{
+                          backgroundColor: activeTheme.cssVars['--doc-chip-bg'],
+                          color: activeTheme.cssVars['--doc-chip-text'],
+                        }}
+                        className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                      >
+                        {activeTheme.badgeText}
+                      </span>
+                    </div>
                     <div className="flex items-center space-x-2.5">
                       <h2 className="text-lg font-semibold text-navy-900">
                         Detected: {documentType}
@@ -591,11 +665,45 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => runMaskAndVerify(true)}
-                      className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center space-x-1.5 transition"
+                      style={{ backgroundColor: 'var(--doc-primary)' }}
+                      className="px-4 py-2 rounded-lg text-sm font-medium text-beige-50 flex items-center space-x-1.5 hover:opacity-95 transition"
                     >
                       <span>Mask all</span>
                       <ArrowRight className="w-4 h-4" />
                     </button>
+                  </div>
+                </div>
+
+                {/* Official Regulatory Guidance Banner */}
+                <div
+                  style={{
+                    backgroundColor: activeTheme.cssVars['--doc-soft'],
+                    borderColor: activeTheme.cssVars['--doc-border'],
+                  }}
+                  className="rounded-xl border px-5 py-3 flex flex-wrap items-center justify-between gap-3 transition-colors duration-500"
+                >
+                  <div className="text-xs space-y-0.5">
+                    <p className="font-semibold text-navy-900">{activeTheme.guidanceTitle}</p>
+                    <p className="text-beige-800">{activeTheme.guidanceText}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-beige-700 mr-1">
+                      Quick presets:
+                    </span>
+                    {activeTheme.presets.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyQuickMaskPreset(preset)}
+                        style={{
+                          borderColor: activeTheme.cssVars['--doc-border'],
+                          color: 'var(--doc-primary)',
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-medium border bg-white hover:bg-beige-100 transition"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -745,14 +853,35 @@ export const App: React.FC = () => {
             {step === 'VERIFY' && (
               <div className="space-y-6">
                 {isBusy ? (
-                  <div className="max-w-lg mx-auto mt-10 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-10 text-center space-y-3">
-                    <Loader2 className="w-7 h-7 animate-spin text-navy-900 mx-auto" />
+                  <div className="max-w-lg mx-auto mt-6 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 text-center space-y-4">
+                    <div className="flex items-center justify-center space-x-2">
+                      <Loader2
+                        style={{ color: 'var(--doc-primary)' }}
+                        className="w-5 h-5 animate-spin"
+                      />
+                      <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
+                        Verifying
+                      </p>
+                    </div>
                     <h2 className="text-base font-semibold text-navy-900">
                       Running browser OCR attack test
                     </h2>
                     <p className="text-sm text-beige-700">
                       {verifyProgress || 'Reading masked regions to ensure zero characters can be recovered.'}
                     </p>
+                    {(maskedDataUrl || originalUrl) && (
+                      <div className="relative inline-block overflow-hidden rounded-lg border border-beige-300 bg-white">
+                        <img
+                          src={maskedDataUrl || originalUrl}
+                          alt="Running OCR attack verification"
+                          className="max-h-64 w-auto object-contain block"
+                        />
+                        <div
+                          style={{ backgroundColor: 'var(--doc-accent)' }}
+                          className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm pointer-events-none"
+                        />
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-6">
@@ -768,6 +897,9 @@ export const App: React.FC = () => {
                           <ShieldCheck className="w-5 h-5" />
                         </div>
                         <div>
+                          <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
+                            Verification result
+                          </p>
                           <h2 className="text-base font-semibold text-navy-900">
                             {failedCount === 0
                               ? `OCR attack test passed (${passedCount}/${maskedResults.length} masked fields verified)`
@@ -792,9 +924,9 @@ export const App: React.FC = () => {
                           type="button"
                           onClick={() => {
                             setStep('DOWNLOAD');
-                            setMaxStepIdx((prev) => Math.max(prev, 4));
                           }}
-                          className="px-4 py-2 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center space-x-1.5"
+                          style={{ backgroundColor: 'var(--doc-primary)' }}
+                          className="px-4 py-2 rounded-lg text-sm font-medium text-beige-50 flex items-center space-x-1.5 hover:opacity-95 transition"
                         >
                           <span>Proceed to Download</span>
                           <ArrowRight className="w-4 h-4" />
@@ -882,6 +1014,9 @@ export const App: React.FC = () => {
                 <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-6 sm:p-8 space-y-6">
                   <div className="flex flex-wrap items-start justify-between gap-4 border-b border-beige-300 pb-5">
                     <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-beige-600 mb-1">
+                        Download protected files
+                      </p>
                       <h2 className="text-xl font-semibold text-navy-900">
                         Ready to download
                       </h2>
@@ -889,12 +1024,21 @@ export const App: React.FC = () => {
                         Document type: <strong className="text-navy-900">{documentType}</strong> · {passedCount}/{maskedResults.length} masked regions passed OCR attack verification.
                       </p>
                     </div>
-                    {historySaved && (
-                      <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Metadata saved to History</span>
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2.5">
+                      {historySaved && (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Metadata saved to History</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setStep('VERIFY')}
+                        className="px-3.5 py-1.5 rounded-lg text-xs font-medium border border-beige-300 bg-beige-100 text-beige-800 hover:bg-beige-200 transition"
+                      >
+                        Back to Verify
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -908,7 +1052,8 @@ export const App: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleDownloadProtectedPng}
-                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center justify-center space-x-2 transition"
+                        style={{ backgroundColor: 'var(--doc-primary)' }}
+                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium text-beige-50 flex items-center justify-center space-x-2 hover:opacity-95 transition"
                       >
                         <Download className="w-4 h-4" />
                         <span>Download Protected PNG</span>
@@ -970,7 +1115,7 @@ export const App: React.FC = () => {
                 onBack={() => setStep('DOWNLOAD')}
               />
             )}
-          </>
+          </div>
         )}
       </main>
 

@@ -34,6 +34,9 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
       <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-beige-300 pb-4">
           <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-beige-600 mb-1">
+              Check online exposure
+            </p>
             <h2 className="text-lg font-semibold text-navy-900">
               Online check
             </h2>

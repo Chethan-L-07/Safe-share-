@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { BoundingBox, DetectedField } from '../types';
-import { Plus, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Search, ZoomIn } from 'lucide-react';
 
 interface MaskCanvasProps {
   imageUrl: string;
@@ -14,6 +14,7 @@ interface MaskCanvasProps {
   onBoxCommit?: () => void;
   initialShowMaskedPreview?: boolean;
   editable?: boolean;
+  scanning?: boolean;
 }
 
 type DragMode =
@@ -41,12 +42,16 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   onBoxCommit,
   initialShowMaskedPreview = false,
   editable = true,
+  scanning = false,
 }) => {
   const imgRef = useRef<HTMLImageElement>(null);
   const didMutateRef = useRef(false);
   const [naturalDim, setNaturalDim] = useState({ w: 1, h: 1 });
   const [renderedDim, setRenderedDim] = useState({ w: 1, h: 1 });
   const [isDrawMode, setIsDrawMode] = useState(false);
+  const [isLoupeMode, setIsLoupeMode] = useState(false);
+  const [zoomLevel, setZoomLevel] = useState<1 | 1.5 | 2>(1);
+  const [loupePos, setLoupePos] = useState<{ x: number; y: number; isTouch: boolean } | null>(null);
   const [showMaskedPreview, setShowMaskedPreview] = useState(initialShowMaskedPreview);
   const [drag, setDrag] = useState<DragMode>({ type: 'none' });
 
@@ -77,20 +82,27 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
   const getPointerInRendered = (clientX: number, clientY: number) => {
     if (!imgRef.current) return { x: 0, y: 0 };
     const rect = imgRef.current.getBoundingClientRect();
+    const normX = rect.width > 0 ? ((clientX - rect.left) / rect.width) * renderedDim.w : 0;
+    const normY = rect.height > 0 ? ((clientY - rect.top) / rect.height) * renderedDim.h : 0;
     return {
-      x: Math.max(0, Math.min(clientX - rect.left, rect.width)),
-      y: Math.max(0, Math.min(clientY - rect.top, rect.height)),
+      x: Math.max(0, Math.min(normX, renderedDim.w)),
+      y: Math.max(0, Math.min(normY, renderedDim.h)),
     };
   };
 
   const handleCanvasMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!editable || !isDrawMode) return;
+    if (!editable || !isDrawMode || isLoupeMode) return;
     didMutateRef.current = false;
     const pt = getPointerInRendered(e.clientX, e.clientY);
     setDrag({ type: 'draw', startX: pt.x, startY: pt.y, curX: pt.x, curY: pt.y });
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isLoupeMode) {
+      const pt = getPointerInRendered(e.clientX, e.clientY);
+      setLoupePos({ x: pt.x, y: pt.y, isTouch: false });
+      return;
+    }
     if (drag.type === 'none') return;
     const pt = getPointerInRendered(e.clientX, e.clientY);
 
@@ -185,6 +197,15 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
       : null;
 
   const activeSrc = showMaskedPreview && maskedPreviewUrl ? maskedPreviewUrl : imageUrl;
+  const loupeSize = 140;
+  const loupeZoom = 2.4;
+
+  const updateTouchLoupe = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!isLoupeMode || e.touches.length === 0) return;
+    const touch = e.touches[0];
+    const pt = getPointerInRendered(touch.clientX, touch.clientY);
+    setLoupePos({ x: pt.x, y: pt.y, isTouch: true });
+  };
 
   return (
     <div className="space-y-3">
@@ -194,16 +215,51 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
           {naturalDim.w} × {naturalDim.h} px · {fields.length} regions
         </span>
 
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setZoomLevel((z) => (z === 1 ? 1.5 : z === 1.5 ? 2 : 1))}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1 transition ${
+              zoomLevel > 1
+                ? 'text-beige-50 border-transparent'
+                : 'bg-beige-100 text-beige-800 border-beige-300 hover:bg-beige-200'
+            }`}
+            style={zoomLevel > 1 ? { backgroundColor: 'var(--doc-primary)' } : undefined}
+            title="Cycle zoom level to inspect fine print"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+            <span>{zoomLevel}x</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsLoupeMode((v) => !v);
+              setIsDrawMode(false);
+              setLoupePos(null);
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
+              isLoupeMode
+                ? 'text-beige-50 border-transparent'
+                : 'bg-beige-100 text-beige-800 border-beige-300 hover:bg-beige-200'
+            }`}
+            style={isLoupeMode ? { backgroundColor: 'var(--doc-primary)' } : undefined}
+            title="Interactive zoom loupe for stamps & fine print"
+          >
+            <Search className="w-3.5 h-3.5" />
+            <span>{isLoupeMode ? 'Loupe on' : 'Inspect loupe'}</span>
+          </button>
+
           {maskedPreviewUrl && (
             <button
               type="button"
               onClick={() => setShowMaskedPreview((v) => !v)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
                 showMaskedPreview
-                  ? 'bg-navy-900 text-beige-50 border-navy-900'
+                  ? 'text-beige-50 border-transparent'
                   : 'bg-beige-100 text-beige-800 border-beige-300 hover:bg-beige-200'
               }`}
+              style={showMaskedPreview ? { backgroundColor: 'var(--doc-primary)' } : undefined}
             >
               {showMaskedPreview ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               <span>{showMaskedPreview ? 'Show original' : 'Preview masked'}</span>
@@ -215,13 +271,16 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
               type="button"
               onClick={() => {
                 setShowMaskedPreview(false);
+                setIsLoupeMode(false);
+                setLoupePos(null);
                 setIsDrawMode((v) => !v);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition ${
                 isDrawMode
-                  ? 'bg-navy-900 text-beige-50 border-navy-900'
+                  ? 'text-beige-50 border-transparent'
                   : 'bg-beige-100 text-navy-900 border-beige-300 hover:bg-beige-200'
               }`}
+              style={isDrawMode ? { backgroundColor: 'var(--doc-primary)' } : undefined}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{isDrawMode ? 'Drag on image to draw box' : 'Draw manual box'}</span>
@@ -235,12 +294,21 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
         onMouseDown={handleCanvasMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
-        onMouseLeave={handleMouseUp}
-        className={`relative bg-beige-200/70 border border-beige-300 rounded-xl p-4 flex justify-center overflow-hidden select-none ${
-          isDrawMode ? 'cursor-crosshair' : 'cursor-default'
-        }`}
+        onMouseLeave={() => {
+          handleMouseUp();
+          setLoupePos(null);
+        }}
+        onTouchStart={updateTouchLoupe}
+        onTouchMove={updateTouchLoupe}
+        onTouchEnd={() => setLoupePos(null)}
+        className={`relative bg-beige-200/70 border border-beige-300 rounded-xl p-4 flex justify-center select-none ${
+          zoomLevel > 1 ? 'overflow-auto max-h-[600px]' : 'overflow-hidden'
+        } ${isLoupeMode ? 'cursor-zoom-in touch-none' : isDrawMode ? 'cursor-crosshair' : 'cursor-default'}`}
       >
-        <div className="relative inline-block">
+        <div
+          className="relative inline-block flex-shrink-0"
+          style={zoomLevel > 1 ? { transform: `scale(${zoomLevel})`, transformOrigin: 'top center', marginBottom: `${(zoomLevel - 1) * renderedDim.h}px` } : undefined}
+        >
           <img
             ref={imgRef}
             src={activeSrc}
@@ -248,6 +316,40 @@ export const MaskCanvas: React.FC<MaskCanvasProps> = ({
             onLoad={syncDimensions}
             className="block max-h-[560px] w-auto object-contain rounded border border-beige-300 bg-white pointer-events-none select-none"
           />
+
+          {/* Scanline overlay when active */}
+          {scanning && (
+            <div className="absolute inset-0 pointer-events-none overflow-hidden rounded z-30">
+              <div
+                style={{ backgroundColor: 'var(--doc-accent)' }}
+                className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm"
+              />
+            </div>
+          )}
+
+          {/* Interactive Magnifier Loupe */}
+          {isLoupeMode && loupePos && renderedDim.w > 1 && (
+            <div
+              style={{
+                width: `${loupeSize}px`,
+                height: `${loupeSize}px`,
+                left: `${Math.max(0, Math.min(renderedDim.w - loupeSize, loupePos.x - loupeSize / 2))}px`,
+                top: `${Math.max(
+                  0,
+                  Math.min(
+                    renderedDim.h - loupeSize,
+                    loupePos.y - (loupePos.isTouch ? loupeSize + 18 : loupeSize / 2)
+                  )
+                )}px`,
+                backgroundImage: `url(${activeSrc})`,
+                backgroundRepeat: 'no-repeat',
+                backgroundSize: `${renderedDim.w * loupeZoom}px ${renderedDim.h * loupeZoom}px`,
+                backgroundPosition: `${-(loupePos.x * loupeZoom - loupeSize / 2)}px ${-(loupePos.y * loupeZoom - loupeSize / 2)}px`,
+                borderColor: 'var(--doc-primary)',
+              }}
+              className="absolute rounded-full border-2 shadow-lg pointer-events-none z-40 bg-white"
+            />
+          )}
 
           {/* Manual drawing preview */}
           {drawPreview && (

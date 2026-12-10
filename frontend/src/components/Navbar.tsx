@@ -43,9 +43,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('protect')}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium transition ${
+            style={
+              activePage === 'protect' ? { backgroundColor: 'var(--doc-primary)' } : undefined
+            }
+            className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors duration-300 ${
               activePage === 'protect'
-                ? 'bg-navy-900 text-beige-50'
+                ? 'text-beige-50'
                 : 'text-beige-700 hover:text-navy-900 hover:bg-beige-200/70'
             }`}
           >
@@ -55,9 +58,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('history')}
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center space-x-1.5 transition ${
+            style={
+              activePage === 'history' ? { backgroundColor: 'var(--doc-primary)' } : undefined
+            }
+            className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center space-x-1.5 transition-colors duration-300 ${
               activePage === 'history'
-                ? 'bg-navy-900 text-beige-50'
+                ? 'text-beige-50'
                 : 'text-beige-700 hover:text-navy-900 hover:bg-beige-200/70'
             }`}
           >
