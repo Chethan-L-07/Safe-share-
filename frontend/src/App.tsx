@@ -34,7 +34,54 @@ import {
 } from 'lucide-react';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const SERVERLESS_SAFE_BYTES = 3.5 * 1024 * 1024; // Stay under Vercel 4.5 MB body limit
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+
+async function prepareServerUpload(
+  file: File,
+  objectUrl: string
+): Promise<{ uploadFile: File; scaleX: number; scaleY: number }> {
+  if (file.size <= SERVERLESS_SAFE_BYTES) {
+    return { uploadFile: file, scaleX: 1, scaleY: 1 };
+  }
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Failed to load image for upload.'));
+    el.src = objectUrl;
+  });
+
+  const origW = img.naturalWidth || img.width;
+  const origH = img.naturalHeight || img.height;
+  const maxDim = Math.max(origW, origH);
+  const scale = maxDim > 1800 ? 1800 / maxDim : 1;
+  const targetW = Math.max(1, Math.round(origW * scale));
+  const targetH = Math.max(1, Math.round(origH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return { uploadFile: file, scaleX: 1, scaleY: 1 };
+  }
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88)
+  );
+  if (!blob || blob.size >= file.size) {
+    return { uploadFile: file, scaleX: 1, scaleY: 1 };
+  }
+
+  const scaledFile = new File([blob], file.name, { type: 'image/jpeg' });
+  return {
+    uploadFile: scaledFile,
+    scaleX: origW / targetW,
+    scaleY: origH / targetH,
+  };
+}
 
 export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<'protect' | 'history'>('protect');
@@ -144,7 +191,10 @@ export const App: React.FC = () => {
     setIsBusy(true);
 
     try {
-      const res = await safeshareApi.detectDocument(file);
+      const { uploadFile, scaleX, scaleY } = await prepareServerUpload(file, localUrl);
+      setOriginalFile(uploadFile);
+
+      const res = await safeshareApi.detectDocument(uploadFile);
       setImageHash(res.image_hash);
       setDocumentType(res.document_type);
       setProviderUsed(res.provider_used);
@@ -152,12 +202,24 @@ export const App: React.FC = () => {
       setOnlineCached(Boolean(res.cached_online_matches));
       setOnlineError(null);
 
-      const initializedFields: DetectedField[] = res.fields.map((f) => ({
-        ...f,
-        anchor_bbox: { ...f.bbox },
-        masked: true,
-        mask_method: 'black',
-      }));
+      const initializedFields: DetectedField[] = res.fields.map((f) => {
+        const scaledBox: BoundingBox =
+          scaleX === 1 && scaleY === 1
+            ? { ...f.bbox }
+            : {
+                x: Math.round(f.bbox.x * scaleX),
+                y: Math.round(f.bbox.y * scaleY),
+                width: Math.round(f.bbox.width * scaleX),
+                height: Math.round(f.bbox.height * scaleY),
+              };
+        return {
+          ...f,
+          bbox: scaledBox,
+          anchor_bbox: { ...scaledBox },
+          masked: true,
+          mask_method: 'black',
+        };
+      });
 
       fieldsRef.current = initializedFields;
       setFields(initializedFields);
@@ -166,9 +228,15 @@ export const App: React.FC = () => {
       setStep('MASK');
       setMaxStepIdx(2);
     } catch (err: any) {
-      setErrorMsg(
-        err.response?.data?.detail || 'Document analysis failed. Check Settings or server logs.'
-      );
+      const detail = err.response?.data?.detail;
+      const status = err.response?.status;
+      const fallbackMsg =
+        status === 413
+          ? 'Image exceeds serverless upload size limit (4.5 MB). Please try a smaller image.'
+          : status
+          ? `Document analysis failed (HTTP ${status}). Check Settings or retry.`
+          : err.message || 'Document analysis failed. Check Settings or server logs.';
+      setErrorMsg(detail || fallbackMsg);
       setStep('UPLOAD');
       setMaxStepIdx(0);
     } finally {
