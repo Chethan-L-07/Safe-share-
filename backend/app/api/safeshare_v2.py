@@ -3,6 +3,7 @@ from datetime import datetime
 import hashlib
 import io
 import math
+import os
 import secrets
 import time
 from typing import Dict, Any, List, Optional, Tuple
@@ -29,7 +30,7 @@ _EPHEMERAL_RAM_STORE: Dict[str, Dict[str, Any]] = {}
 def _get_gemini_fallback_setting(db: Session) -> bool:
     row = db.query(AppSetting).filter(AppSetting.key == "gemini_fallback_enabled").first()
     if row is None:
-        return False  # Switched OFF by default per requirement
+        return os.getenv("GEMINI_FALLBACK_DEFAULT", "false").strip().lower() in ("1", "true", "yes")
     return bool(row.bool_value)
 
 
