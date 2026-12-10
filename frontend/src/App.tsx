@@ -18,10 +18,8 @@ import { OnlineCheckView } from './components/OnlineCheckView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { TakedownModal } from './components/TakedownModal';
-import { UploadIdWireframes } from './components/UploadIdWireframes';
 import {
   DOCUMENT_THEMES,
-  DocumentThemeConfig,
   QuickMaskPreset,
   getDocumentTheme,
 } from './utils/docThemes';
@@ -125,7 +123,6 @@ export const App: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [selectedUploadHint, setSelectedUploadHint] = useState<DocumentThemeConfig['id'] | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -163,7 +160,6 @@ export const App: React.FC = () => {
     setOnlineLoading(false);
     setOnlineError(null);
     setErrorMsg(null);
-    setSelectedUploadHint(null);
     setStep('UPLOAD');
   };
 
@@ -439,8 +435,6 @@ export const App: React.FC = () => {
 
   const activeTheme = documentType
     ? getDocumentTheme(documentType)
-    : selectedUploadHint
-    ? DOCUMENT_THEMES[selectedUploadHint]
     : DOCUMENT_THEMES.default;
 
   return (
@@ -485,34 +479,18 @@ export const App: React.FC = () => {
 
             {/* STEP 1: UPLOAD */}
             {step === 'UPLOAD' && (
-              <div className="max-w-2xl mx-auto mt-4 space-y-5">
-                <div
-                  style={{ borderColor: 'var(--doc-border)' }}
-                  className="bg-beige-50 rounded-xl border shadow-sm p-8 space-y-6 transition-colors duration-300"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-beige-600 mb-1">
-                        Upload your document
-                      </p>
-                      <h1 className="text-xl font-semibold text-navy-900">
-                        Upload document
-                      </h1>
-                      <p className="text-sm text-beige-700 mt-1">
-                        Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
-                      </p>
-                    </div>
-                    {selectedUploadHint && (
-                      <span
-                        style={{
-                          backgroundColor: activeTheme.cssVars['--doc-chip-bg'],
-                          color: activeTheme.cssVars['--doc-chip-text'],
-                        }}
-                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
-                      >
-                        {activeTheme.badgeText}
-                      </span>
-                    )}
+              <div className="max-w-xl mx-auto mt-6">
+                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 space-y-6">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-beige-600 mb-1">
+                      Upload your document
+                    </p>
+                    <h1 className="text-xl font-semibold text-navy-900">
+                      Upload document
+                    </h1>
+                    <p className="text-sm text-beige-700 mt-1">
+                      Select an Indian identity or financial document to detect and mask sensitive fields before sharing. Original images are never stored.
+                    </p>
                   </div>
 
                   <div
@@ -528,12 +506,11 @@ export const App: React.FC = () => {
                       if (file) handleUploadFile(file);
                     }}
                     onClick={() => fileInputRef.current?.click()}
-                    style={
+                    className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition ${
                       isDragging
-                        ? { borderColor: 'var(--doc-primary)', backgroundColor: 'var(--doc-soft)' }
-                        : { borderColor: 'var(--doc-border)' }
-                    }
-                    className="border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition bg-beige-100 hover:bg-beige-200/60"
+                        ? 'border-navy-900 bg-beige-200'
+                        : 'border-beige-400 bg-beige-100 hover:border-navy-600 hover:bg-beige-200/60'
+                    }`}
                   >
                     <input
                       ref={fileInputRef}
@@ -545,10 +522,7 @@ export const App: React.FC = () => {
                         if (file) handleUploadFile(file);
                       }}
                     />
-                    <div
-                      style={{ color: 'var(--doc-primary)' }}
-                      className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 mx-auto flex items-center justify-center mb-4 shadow-sm"
-                    >
+                    <div className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
                       <Upload className="w-5 h-5" />
                     </div>
                     <p className="text-sm font-medium text-navy-900">
@@ -558,14 +532,6 @@ export const App: React.FC = () => {
                       JPG or PNG, up to 10 MB
                     </p>
                   </div>
-
-                  <UploadIdWireframes
-                    selectedThemeId={selectedUploadHint}
-                    onSelectCard={(id) =>
-                      setSelectedUploadHint((prev) => (prev === id ? null : id))
-                    }
-                    onDirectUpload={() => fileInputRef.current?.click()}
-                  />
                 </div>
               </div>
             )}
@@ -600,19 +566,6 @@ export const App: React.FC = () => {
                       style={{ backgroundColor: 'var(--doc-accent)' }}
                       className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm pointer-events-none"
                     />
-                  </div>
-                )}
-
-                {selectedUploadHint && (
-                  <div
-                    style={{
-                      backgroundColor: activeTheme.cssVars['--doc-soft'],
-                      borderColor: activeTheme.cssVars['--doc-border'],
-                    }}
-                    className="text-left p-3 rounded-lg border text-xs text-navy-900"
-                  >
-                    <span className="font-semibold block">{activeTheme.guidanceTitle}</span>
-                    <span className="text-beige-700">{activeTheme.guidanceText}</span>
                   </div>
                 )}
               </div>
