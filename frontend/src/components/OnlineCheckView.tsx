@@ -82,7 +82,7 @@ export const OnlineCheckView: React.FC<OnlineCheckViewProps> = ({
             type="button"
             onClick={() => onRunSearch(true)}
             disabled={loading}
-            className="px-4 py-2.5 rounded-lg text-sm font-medium bg-navy-900 hover:bg-navy-800 text-beige-50 flex items-center justify-center space-x-2 transition disabled:opacity-60"
+            className="jitter-btn px-5 py-2.5 text-sm font-medium bg-navy-900 text-beige-50 flex items-center justify-center space-x-2 transition disabled:opacity-60"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />

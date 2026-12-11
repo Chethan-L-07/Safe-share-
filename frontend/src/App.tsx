@@ -18,6 +18,7 @@ import { OnlineCheckView } from './components/OnlineCheckView';
 import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { TakedownModal } from './components/TakedownModal';
+import { JitterGeometryBackdrop } from './components/JitterGeometryBackdrop';
 import {
   DOCUMENT_THEMES,
   QuickMaskPreset,
@@ -121,6 +122,9 @@ export const App: React.FC = () => {
   } | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
+  const [isPressed, setIsPressed] = useState(false);
+  const [hoverTilt, setHoverTilt] = useState<{ x: number; y: number; px: number; py: number } | null>(null);
+  const [tapRipple, setTapRipple] = useState<{ x: number; y: number; key: number } | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -440,8 +444,10 @@ export const App: React.FC = () => {
   return (
     <div
       style={activeTheme.cssVars as React.CSSProperties}
-      className="min-h-screen flex flex-col bg-beige-100 text-navy-900 transition-colors duration-500"
+      className="relative min-h-screen flex flex-col bg-beige-100 text-navy-900 transition-colors duration-500"
     >
+      <JitterGeometryBackdrop />
+
       <Navbar
         activePage={activePage}
         onNavigate={setActivePage}
@@ -450,7 +456,7 @@ export const App: React.FC = () => {
         showNewScan={step !== 'UPLOAD'}
       />
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
         {activePage === 'history' ? (
           <HistoryView
             onDraftTakedown={(match, docType) =>
@@ -494,6 +500,10 @@ export const App: React.FC = () => {
                   </div>
 
                   <div
+                    data-micron="bounce"
+                    data-micron-duration="0.45"
+                    data-micron-bind="true"
+                    data-micron-id="upload-icon-badge"
                     onDragOver={(e) => {
                       e.preventDefault();
                       setIsDragging(true);
@@ -505,11 +515,38 @@ export const App: React.FC = () => {
                       const file = e.dataTransfer.files?.[0];
                       if (file) handleUploadFile(file);
                     }}
+                    onPointerMove={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const relX = e.clientX - rect.left;
+                      const relY = e.clientY - rect.top;
+                      setHoverTilt({
+                        x: (relX / rect.width - 0.5) * 2,
+                        y: (relY / rect.height - 0.5) * 2,
+                        px: relX,
+                        py: relY,
+                      });
+                    }}
+                    onPointerLeave={() => {
+                      setIsPressed(false);
+                      setHoverTilt(null);
+                    }}
+                    onPointerDown={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setIsPressed(true);
+                      setTapRipple({
+                        x: e.clientX - rect.left,
+                        y: e.clientY - rect.top,
+                        key: Date.now(),
+                      });
+                    }}
+                    onPointerUp={() => setIsPressed(false)}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`border-2 border-dashed rounded-xl p-10 text-center cursor-pointer transition ${
-                      isDragging
-                        ? 'border-navy-900 bg-beige-200'
-                        : 'border-beige-400 bg-beige-100 hover:border-navy-600 hover:bg-beige-200/60'
+                    className={`group relative overflow-hidden border-2 border-dashed rounded-xl p-10 text-center cursor-pointer select-none transition-all duration-300 ease-out ${
+                      isPressed
+                        ? 'scale-[0.98] border-navy-900 bg-beige-200 shadow-inner'
+                        : isDragging
+                        ? 'scale-[1.01] border-navy-900 bg-beige-200 shadow-md'
+                        : 'border-beige-400 bg-beige-100 hover:border-navy-700 hover:bg-beige-200/70 hover:shadow-sm'
                     }`}
                   >
                     <input
@@ -522,13 +559,93 @@ export const App: React.FC = () => {
                         if (file) handleUploadFile(file);
                       }}
                     />
-                    <div className="w-12 h-12 rounded-lg bg-beige-50 border border-beige-300 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm">
-                      <Upload className="w-5 h-5" />
+
+                    {/* Subtle pointer/touch spotlight */}
+                    {hoverTilt && (
+                      <div
+                        style={{
+                          left: `${hoverTilt.px}px`,
+                          top: `${hoverTilt.py}px`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                        className="pointer-events-none absolute w-52 h-52 rounded-full bg-navy-900/[0.04] blur-xl transition-opacity duration-300"
+                      />
+                    )}
+
+                    {/* Touch / click expanding ripple */}
+                    {tapRipple && (
+                      <span
+                        key={tapRipple.key}
+                        style={{
+                          left: `${tapRipple.x}px`,
+                          top: `${tapRipple.y}px`,
+                        }}
+                        className="pointer-events-none absolute w-24 h-24 rounded-full bg-navy-900/20 animate-touch-ripple"
+                      />
+                    )}
+
+                    {/* Viewfinder corner brackets that expand on hover/drag & snap on press */}
+                    <span
+                      className={`pointer-events-none absolute top-3 left-3 w-3.5 h-3.5 border-t-2 border-l-2 rounded-tl transition-all duration-300 ${
+                        isPressed
+                          ? 'translate-x-1 translate-y-1 border-navy-900'
+                          : isDragging
+                          ? '-translate-x-0.5 -translate-y-0.5 border-navy-900'
+                          : 'border-beige-500/60 group-hover:border-navy-800 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5'
+                      }`}
+                    />
+                    <span
+                      className={`pointer-events-none absolute top-3 right-3 w-3.5 h-3.5 border-t-2 border-r-2 rounded-tr transition-all duration-300 ${
+                        isPressed
+                          ? '-translate-x-1 translate-y-1 border-navy-900'
+                          : isDragging
+                          ? 'translate-x-0.5 -translate-y-0.5 border-navy-900'
+                          : 'border-beige-500/60 group-hover:border-navy-800 group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
+                      }`}
+                    />
+                    <span
+                      className={`pointer-events-none absolute bottom-3 left-3 w-3.5 h-3.5 border-b-2 border-l-2 rounded-bl transition-all duration-300 ${
+                        isPressed
+                          ? 'translate-x-1 -translate-y-1 border-navy-900'
+                          : isDragging
+                          ? '-translate-x-0.5 translate-y-0.5 border-navy-900'
+                          : 'border-beige-500/60 group-hover:border-navy-800 group-hover:-translate-x-0.5 group-hover:translate-y-0.5'
+                      }`}
+                    />
+                    <span
+                      className={`pointer-events-none absolute bottom-3 right-3 w-3.5 h-3.5 border-b-2 border-r-2 rounded-br transition-all duration-300 ${
+                        isPressed
+                          ? '-translate-x-1 -translate-y-1 border-navy-900'
+                          : isDragging
+                          ? 'translate-x-0.5 translate-y-0.5 border-navy-900'
+                          : 'border-beige-500/60 group-hover:border-navy-800 group-hover:translate-x-0.5 group-hover:translate-y-0.5'
+                      }`}
+                    />
+
+                    {/* Active scanline sweep when dragging a file over */}
+                    {isDragging && (
+                      <div className="pointer-events-none absolute left-4 right-4 h-0.5 bg-navy-900/40 animate-scanline" />
+                    )}
+
+                    <div
+                      id="upload-icon-badge"
+                      style={{
+                        transform: hoverTilt
+                          ? `translate3d(${(hoverTilt.x * 5).toFixed(1)}px, ${(hoverTilt.y * 5).toFixed(1)}px, 0) scale(${isPressed ? 0.92 : isDragging ? 1.1 : 1.04})`
+                          : isPressed
+                          ? 'scale(0.92)'
+                          : isDragging
+                          ? 'scale(1.1)'
+                          : undefined,
+                      }}
+                      className="relative z-10 w-12 h-12 rounded-xl bg-beige-50 border border-beige-300 text-navy-900 mx-auto flex items-center justify-center mb-4 shadow-sm transition-transform duration-200 ease-out animate-float-gentle"
+                    >
+                      <Upload className="w-5 h-5 transition-transform duration-200 group-hover:-translate-y-0.5" />
                     </div>
-                    <p className="text-sm font-medium text-navy-900">
+                    <p className="relative z-10 text-sm font-medium text-navy-900">
                       Drop document image here, or click to browse
                     </p>
-                    <p className="text-xs text-beige-600 mt-1.5">
+                    <p className="relative z-10 text-xs text-beige-600 mt-1.5">
                       JPG or PNG, up to 10 MB
                     </p>
                   </div>
@@ -610,6 +727,8 @@ export const App: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
+                      data-micron="pop"
+                      data-micron-duration="0.35"
                       onClick={() => runMaskAndVerify(false)}
                       className="px-4 py-2 rounded-lg text-sm font-medium border border-beige-300 bg-beige-100 text-navy-900 hover:bg-beige-200 transition"
                     >
@@ -619,7 +738,7 @@ export const App: React.FC = () => {
                       type="button"
                       onClick={() => runMaskAndVerify(true)}
                       style={{ backgroundColor: 'var(--doc-primary)' }}
-                      className="px-4 py-2 rounded-lg text-sm font-medium text-beige-50 flex items-center space-x-1.5 hover:opacity-95 transition"
+                      className="jitter-btn px-5 py-2 text-sm font-medium text-beige-50 flex items-center space-x-1.5 transition"
                     >
                       <span>Mask all</span>
                       <ArrowRight className="w-4 h-4" />
@@ -879,7 +998,7 @@ export const App: React.FC = () => {
                             setStep('DOWNLOAD');
                           }}
                           style={{ backgroundColor: 'var(--doc-primary)' }}
-                          className="px-4 py-2 rounded-lg text-sm font-medium text-beige-50 flex items-center space-x-1.5 hover:opacity-95 transition"
+                          className="jitter-btn px-5 py-2 text-sm font-medium text-beige-50 flex items-center space-x-1.5 transition"
                         >
                           <span>Proceed to Download</span>
                           <ArrowRight className="w-4 h-4" />
@@ -1006,7 +1125,7 @@ export const App: React.FC = () => {
                         type="button"
                         onClick={handleDownloadProtectedPng}
                         style={{ backgroundColor: 'var(--doc-primary)' }}
-                        className="w-full px-4 py-2.5 rounded-lg text-sm font-medium text-beige-50 flex items-center justify-center space-x-2 hover:opacity-95 transition"
+                        className="jitter-btn w-full px-5 py-2.5 text-sm font-medium text-beige-50 flex items-center justify-center space-x-2 transition"
                       >
                         <Download className="w-4 h-4" />
                         <span>Download Protected PNG</span>
@@ -1022,6 +1141,8 @@ export const App: React.FC = () => {
                       </div>
                       <button
                         type="button"
+                        data-micron="pop"
+                        data-micron-duration="0.4"
                         onClick={handleDownloadAuditPdf}
                         className="w-full px-4 py-2.5 rounded-lg text-sm font-medium border border-beige-300 bg-beige-50 hover:bg-beige-200 text-navy-900 flex items-center justify-center space-x-2 transition"
                       >
