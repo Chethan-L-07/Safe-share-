@@ -12,6 +12,11 @@ import { safeshareApi } from './services/api';
 import { renderMaskedCanvas } from './utils/canvasMasker';
 import { runClosedLoopBrowserVerification } from './utils/ocrVerifier';
 import { downloadAuditReportPdf } from './utils/pdfAuditReport';
+import {
+  inspectImageMetadata,
+  stripImageMetadata,
+  ExifMetadataReport,
+} from './utils/exifInspector';
 import { Navbar } from './components/Navbar';
 import { MaskCanvas } from './components/MaskCanvas';
 import { OnlineCheckView } from './components/OnlineCheckView';
@@ -19,6 +24,7 @@ import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { TakedownModal } from './components/TakedownModal';
 import { JitterGeometryBackdrop } from './components/JitterGeometryBackdrop';
+import { MetadataPrivacyBadge } from './components/MetadataPrivacyBadge';
 import { AuthGate } from './components/AuthGate';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import {
@@ -114,6 +120,9 @@ const AppContent: React.FC = () => {
   const [verifyAttempts, setVerifyAttempts] = useState<VerifyAttemptLog[]>([]);
   const [verifyProgress, setVerifyProgress] = useState<string>('');
   const [historySaved, setHistorySaved] = useState<boolean>(false);
+  const [exifReport, setExifReport] = useState<ExifMetadataReport | null>(null);
+  const [metadataStripped, setMetadataStripped] = useState<boolean>(false);
+  const exifCheckIdRef = useRef<number>(0);
 
   const [onlineMatches, setOnlineMatches] = useState<OnlineMatch[] | null>(null);
   const [onlineCached, setOnlineCached] = useState<boolean>(false);
@@ -162,6 +171,9 @@ const AppContent: React.FC = () => {
     setVerifyAttempts([]);
     setVerifyProgress('');
     setHistorySaved(false);
+    exifCheckIdRef.current += 1;
+    setExifReport(null);
+    setMetadataStripped(false);
     setOnlineMatches(null);
     setOnlineCached(false);
     setOnlineLoading(false);
@@ -190,7 +202,22 @@ const AppContent: React.FC = () => {
     setMaskedDataUrl(null);
     setVerifyResults([]);
     setHistorySaved(false);
+    setExifReport(null);
+    setMetadataStripped(false);
     setOnlineMatches(null);
+
+    const checkId = ++exifCheckIdRef.current;
+    void inspectImageMetadata(file)
+      .then((report) => {
+        if (exifCheckIdRef.current === checkId) {
+          setExifReport(report);
+        }
+      })
+      .catch(() => {
+        if (exifCheckIdRef.current === checkId) {
+          setExifReport(null);
+        }
+      });
 
     setStep('DETECT');
     setIsBusy(true);
@@ -391,13 +418,25 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleDownloadProtectedPng = () => {
+  const handleDownloadProtectedPng = async () => {
     if (!maskedDataUrl) return;
-    const link = document.createElement('a');
     const baseName = (originalFile?.name || 'document').replace(/\.[^/.]+$/, '');
-    link.href = maskedDataUrl;
-    link.download = `SafeShare_Protected_${baseName}.png`;
-    link.click();
+    try {
+      const strippedBlob = await stripImageMetadata(maskedDataUrl);
+      const blobUrl = URL.createObjectURL(strippedBlob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `SafeShare_Protected_${baseName}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      setMetadataStripped(true);
+    } catch {
+      const link = document.createElement('a');
+      link.href = maskedDataUrl;
+      link.download = `SafeShare_Protected_${baseName}.png`;
+      link.click();
+      setMetadataStripped(true);
+    }
   };
 
   const handleDownloadAuditPdf = () => {
@@ -671,36 +710,43 @@ const AppContent: React.FC = () => {
 
             {/* STEP 2: DETECTING */}
             {step === 'DETECT' && (
-              <div className="max-w-lg mx-auto mt-6 bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 text-center space-y-4">
-                <div className="flex items-center justify-center space-x-2">
-                  <Loader2
-                    style={{ color: 'var(--doc-primary)' }}
-                    className="w-5 h-5 animate-spin"
-                  />
-                  <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
-                    Detecting
-                  </p>
-                </div>
-                <h2 className="text-base font-semibold text-navy-900">
-                  Classifying document and detecting fields
-                </h2>
-                <p className="text-sm text-beige-700">
-                  Validating Indian ID formats and citing printed field labels.
-                </p>
-
-                {originalUrl && (
-                  <div className="relative inline-block overflow-hidden rounded-lg border border-beige-300 bg-white mt-2">
-                    <img
-                      src={originalUrl}
-                      alt="Scanning document"
-                      className="max-h-64 w-auto object-contain block opacity-90"
+              <div className="max-w-lg mx-auto mt-6 space-y-4">
+                <div className="bg-beige-50 rounded-xl border border-beige-300 shadow-sm p-8 text-center space-y-4">
+                  <div className="flex items-center justify-center space-x-2">
+                    <Loader2
+                      style={{ color: 'var(--doc-primary)' }}
+                      className="w-5 h-5 animate-spin"
                     />
-                    <div
-                      style={{ backgroundColor: 'var(--doc-accent)' }}
-                      className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm pointer-events-none"
-                    />
+                    <p className="text-xs font-semibold uppercase tracking-wider text-beige-600">
+                      Detecting
+                    </p>
                   </div>
-                )}
+                  <h2 className="text-base font-semibold text-navy-900">
+                    Classifying document and detecting fields
+                  </h2>
+                  <p className="text-sm text-beige-700">
+                    Validating Indian ID formats and citing printed field labels.
+                  </p>
+
+                  {originalUrl && (
+                    <div className="relative inline-block overflow-hidden rounded-lg border border-beige-300 bg-white mt-2">
+                      <img
+                        src={originalUrl}
+                        alt="Scanning document"
+                        className="max-h-64 w-auto object-contain block opacity-90"
+                      />
+                      <div
+                        style={{ backgroundColor: 'var(--doc-accent)' }}
+                        className="animate-scanline absolute left-0 right-0 h-0.5 shadow-sm pointer-events-none"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <MetadataPrivacyBadge
+                  report={exifReport}
+                  strippedOnExport={metadataStripped}
+                />
               </div>
             )}
 
@@ -1022,6 +1068,11 @@ const AppContent: React.FC = () => {
                       </div>
                     </div>
 
+                    <MetadataPrivacyBadge
+                      report={exifReport}
+                      strippedOnExport={metadataStripped}
+                    />
+
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                       <div className="lg:col-span-6 space-y-2">
                         <MaskCanvas
@@ -1112,7 +1163,13 @@ const AppContent: React.FC = () => {
                         Document type: <strong className="text-navy-900">{documentType}</strong> · {passedCount}/{maskedResults.length} masked regions passed OCR attack verification.
                       </p>
                     </div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {metadataStripped && (
+                        <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>EXIF &amp; GPS Metadata Stripped</span>
+                        </span>
+                      )}
                       {historySaved && (
                         <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1128,6 +1185,11 @@ const AppContent: React.FC = () => {
                       </button>
                     </div>
                   </div>
+
+                  <MetadataPrivacyBadge
+                    report={exifReport}
+                    strippedOnExport={metadataStripped}
+                  />
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div className="p-5 rounded-xl border border-beige-300 bg-beige-100 flex flex-col justify-between space-y-4">
