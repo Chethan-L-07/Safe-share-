@@ -533,3 +533,55 @@ export async function inspectImageMetadata(file: Blob): Promise<ExifMetadataRepo
     return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
   }
 }
+
+/**
+ * Re-encodes an image (data URL, object URL, or Blob) via an offscreen HTML5 canvas
+ * to guarantee all EXIF, GPS, and camera headers are stripped while preserving resolution.
+ */
+export async function stripImageMetadata(imageDataUrlOrBlob: string | Blob): Promise<Blob> {
+  let objectUrlToRevoke: string | null = null;
+  const src =
+    typeof imageDataUrlOrBlob === 'string'
+      ? imageDataUrlOrBlob
+      : (objectUrlToRevoke = URL.createObjectURL(imageDataUrlOrBlob));
+
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Failed to load image for metadata stripping.'));
+      el.src = src;
+    });
+
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) {
+      throw new Error('Image dimensions are invalid.');
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Could not initialize 2D canvas context.');
+    }
+
+    ctx.drawImage(img, 0, 0, width, height);
+
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error('Failed to export metadata-stripped PNG.'));
+        }
+      }, 'image/png');
+    });
+  } finally {
+    if (objectUrlToRevoke) {
+      URL.revokeObjectURL(objectUrlToRevoke);
+    }
+  }
+}
