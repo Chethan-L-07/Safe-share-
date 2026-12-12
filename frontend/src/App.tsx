@@ -19,6 +19,8 @@ import { HistoryView } from './components/HistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { TakedownModal } from './components/TakedownModal';
 import { JitterGeometryBackdrop } from './components/JitterGeometryBackdrop';
+import { AuthGate } from './components/AuthGate';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   DOCUMENT_THEMES,
   QuickMaskPreset,
@@ -88,7 +90,8 @@ async function prepareServerUpload(
   };
 }
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
+  const { user, logout } = useAuth();
   const [activePage, setActivePage] = useState<'protect' | 'history'>('protect');
   const [showSettings, setShowSettings] = useState(false);
 
@@ -441,6 +444,14 @@ export const App: React.FC = () => {
     ? getDocumentTheme(documentType)
     : DOCUMENT_THEMES.default;
 
+  const handleSignOut = () => {
+    resetAll();
+    setActivePage('protect');
+    setShowSettings(false);
+    setTakedownTarget(null);
+    logout();
+  };
+
   return (
     <div
       style={activeTheme.cssVars as React.CSSProperties}
@@ -448,13 +459,18 @@ export const App: React.FC = () => {
     >
       <JitterGeometryBackdrop />
 
-      <Navbar
-        activePage={activePage}
-        onNavigate={setActivePage}
-        onOpenSettings={() => setShowSettings(true)}
-        onNewScan={resetAll}
-        showNewScan={step !== 'UPLOAD'}
-      />
+      {!user ? (
+        <AuthGate />
+      ) : (
+        <>
+          <Navbar
+            activePage={activePage}
+            onNavigate={setActivePage}
+            onOpenSettings={() => setShowSettings(true)}
+            onNewScan={resetAll}
+            showNewScan={step !== 'UPLOAD'}
+            onSignOut={handleSignOut}
+          />
 
       <main className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
         {activePage === 'history' ? (
@@ -1201,8 +1217,16 @@ export const App: React.FC = () => {
           onClose={() => setTakedownTarget(null)}
         />
       )}
+        </>
+      )}
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <AuthProvider>
+    <AppContent />
+  </AuthProvider>
+);
 
 export default App;
