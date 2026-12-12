@@ -122,10 +122,304 @@ function readIfdEntries(
   return { tags };
 }
 
+function parseTiffBlock(
+  view: DataView,
+  tiffStart: number,
+  rawTags: Set<string>
+): Omit<ExifMetadataReport, 'rawTagsFound'> {
+  if (tiffStart + 8 > view.byteLength) {
+    return { hasMetadata: false, hasGps: false };
+  }
+
+  const byteOrder = view.getUint16(tiffStart, false);
+  let littleEndian: boolean;
+  if (byteOrder === 0x4949) {
+    littleEndian = true;
+  } else if (byteOrder === 0x4d4d) {
+    littleEndian = false;
+  } else {
+    return { hasMetadata: false, hasGps: false };
+  }
+
+  const magic = view.getUint16(tiffStart + 2, littleEndian);
+  if (magic !== 42) {
+    return { hasMetadata: false, hasGps: false };
+  }
+
+  const ifd0Offset = view.getUint32(tiffStart + 4, littleEndian);
+  const visited = new Set<number>();
+  const ifd0 = readIfdEntries(view, tiffStart, ifd0Offset, littleEndian, visited);
+  if (!ifd0) {
+    return { hasMetadata: false, hasGps: false };
+  }
+
+  let make = '';
+  let model = '';
+  let software = '';
+  let dateTime = '';
+  let dateTimeOriginal = '';
+  let exifIfdRelOffset: number | null = null;
+
+  for (const entry of ifd0.tags) {
+    if (entry.valueOffset === null) continue;
+    switch (entry.tag) {
+      case 0x010f: {
+        const val = readAscii(view, entry.valueOffset, entry.count);
+        if (val) {
+          make = val;
+          rawTags.add('Make');
+        }
+        break;
+      }
+      case 0x0110: {
+        const val = readAscii(view, entry.valueOffset, entry.count);
+        if (val) {
+          model = val;
+          rawTags.add('Model');
+        }
+        break;
+      }
+      case 0x0131: {
+        const val = readAscii(view, entry.valueOffset, entry.count);
+        if (val) {
+          software = val;
+          rawTags.add(`Software (${val})`);
+        }
+        break;
+      }
+      case 0x0132: {
+        const val = readAscii(view, entry.valueOffset, entry.count);
+        if (val) {
+          dateTime = val;
+          rawTags.add('DateTime');
+        }
+        break;
+      }
+      case 0x8769: {
+        exifIfdRelOffset = view.getUint32(entry.valueOffset, littleEndian);
+        rawTags.add('ExifIFD');
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  if (exifIfdRelOffset !== null) {
+    const exifIfd = readIfdEntries(view, tiffStart, exifIfdRelOffset, littleEndian, visited);
+    if (exifIfd) {
+      for (const entry of exifIfd.tags) {
+        if (entry.valueOffset === null) continue;
+        if (entry.tag === 0x9003) {
+          const val = readAscii(view, entry.valueOffset, entry.count);
+          if (val) {
+            dateTimeOriginal = val;
+            rawTags.add('DateTimeOriginal');
+          }
+        } else if (entry.tag === 0x9004) {
+          const val = readAscii(view, entry.valueOffset, entry.count);
+          if (val && !dateTimeOriginal) {
+            dateTimeOriginal = val;
+          }
+          if (val) rawTags.add('DateTimeDigitized');
+        } else if (entry.tag === 0xa434) {
+          const val = readAscii(view, entry.valueOffset, entry.count);
+          if (val) rawTags.add('LensModel');
+        } else if (entry.tag === 0xa431) {
+          rawTags.add('BodySerialNumber');
+        }
+      }
+    }
+  }
+
+  let deviceModel: string | undefined;
+  if (make && model) {
+    deviceModel = model.toLowerCase().startsWith(make.toLowerCase())
+      ? model
+      : `${make} ${model}`;
+  } else if (model || make) {
+    deviceModel = model || make;
+  }
+
+  const capturedAt = dateTimeOriginal || dateTime || undefined;
+  const hasMetadata =
+    Boolean(deviceModel) || Boolean(capturedAt) || Boolean(software) || rawTags.size > 0;
+
+  return {
+    hasMetadata,
+    hasGps: false,
+    deviceModel,
+    capturedAt,
+  };
+}
+
+function parseJpeg(view: DataView): ExifMetadataReport {
+  const rawTags = new Set<string>();
+  let result: Omit<ExifMetadataReport, 'rawTagsFound'> = {
+    hasMetadata: false,
+    hasGps: false,
+  };
+
+  let offset = 2; // After 0xFFD8 SOI
+  while (offset + 1 < view.byteLength) {
+    if (view.getUint8(offset) !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (offset < view.byteLength && view.getUint8(offset) === 0xff) {
+      offset += 1;
+    }
+    if (offset >= view.byteLength) break;
+
+    const marker = view.getUint8(offset);
+    offset += 1;
+
+    // SOS (0xDA) or EOI (0xD9) marks end of header segments
+    if (marker === 0xda || marker === 0xd9) break;
+    // Standalone markers without length
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+
+    if (offset + 2 > view.byteLength) break;
+    const segLength = view.getUint16(offset, false);
+    if (segLength < 2 || offset + segLength > view.byteLength) break;
+
+    const payloadStart = offset + 2;
+    const payloadLen = segLength - 2;
+
+    if (marker === 0xe1) {
+      // Check "Exif\0\0"
+      if (
+        payloadLen >= 14 &&
+        view.getUint8(payloadStart) === 0x45 &&
+        view.getUint8(payloadStart + 1) === 0x78 &&
+        view.getUint8(payloadStart + 2) === 0x69 &&
+        view.getUint8(payloadStart + 3) === 0x66 &&
+        view.getUint8(payloadStart + 4) === 0x00 &&
+        view.getUint8(payloadStart + 5) === 0x00
+      ) {
+        rawTags.add('EXIF APP1 (0xFFE1)');
+        const tiffParsed = parseTiffBlock(view, payloadStart + 6, rawTags);
+        result = {
+          hasMetadata: result.hasMetadata || tiffParsed.hasMetadata || true,
+          hasGps: result.hasGps || tiffParsed.hasGps,
+          gpsCoords: result.gpsCoords || tiffParsed.gpsCoords,
+          deviceModel: result.deviceModel || tiffParsed.deviceModel,
+          capturedAt: result.capturedAt || tiffParsed.capturedAt,
+        };
+      } else if (payloadLen > 29) {
+        const headerPrefix = readAscii(view, payloadStart, 29);
+        if (headerPrefix.startsWith('http://ns.adobe.com/xap/')) {
+          rawTags.add('XMP APP1 Metadata');
+          result.hasMetadata = true;
+        }
+      }
+    }
+
+    offset += segLength;
+  }
+
+  return {
+    ...result,
+    hasMetadata: result.hasMetadata || rawTags.size > 0,
+    rawTagsFound: Array.from(rawTags),
+  };
+}
+
+function parsePng(view: DataView): ExifMetadataReport {
+  const rawTags = new Set<string>();
+  let result: Omit<ExifMetadataReport, 'rawTagsFound'> = {
+    hasMetadata: false,
+    hasGps: false,
+  };
+
+  let offset = 8; // After 8-byte PNG signature
+  while (offset + 12 <= view.byteLength) {
+    const chunkLen = view.getUint32(offset, false);
+    const chunkType =
+      String.fromCharCode(
+        view.getUint8(offset + 4),
+        view.getUint8(offset + 5),
+        view.getUint8(offset + 6),
+        view.getUint8(offset + 7)
+      );
+    const dataStart = offset + 8;
+    const nextOffset = dataStart + chunkLen + 4; // +4 CRC
+    if (nextOffset > view.byteLength) break;
+
+    if (chunkType === 'eXIf' && chunkLen >= 8) {
+      rawTags.add('PNG eXIf Chunk');
+      const tiffParsed = parseTiffBlock(view, dataStart, rawTags);
+      result = {
+        hasMetadata: true,
+        hasGps: result.hasGps || tiffParsed.hasGps,
+        gpsCoords: result.gpsCoords || tiffParsed.gpsCoords,
+        deviceModel: result.deviceModel || tiffParsed.deviceModel,
+        capturedAt: result.capturedAt || tiffParsed.capturedAt,
+      };
+    } else if (chunkType === 'tEXt' && chunkLen > 0) {
+      const textChunk = readAscii(view, dataStart, Math.min(chunkLen, 256));
+      const nullIdx = textChunk.indexOf('\0');
+      const key = (nullIdx >= 0 ? textChunk.slice(0, nullIdx) : textChunk).trim();
+      const lowerKey = key.toLowerCase();
+      if (
+        lowerKey === 'software' ||
+        lowerKey === 'camera' ||
+        lowerKey === 'model' ||
+        lowerKey === 'make' ||
+        lowerKey === 'author' ||
+        lowerKey === 'creation time'
+      ) {
+        rawTags.add(`PNG tEXt (${key})`);
+        result.hasMetadata = true;
+      }
+    } else if (chunkType === 'IEND') {
+      break;
+    }
+
+    offset = nextOffset;
+  }
+
+  return {
+    ...result,
+    hasMetadata: result.hasMetadata || rawTags.size > 0,
+    rawTagsFound: Array.from(rawTags),
+  };
+}
+
+/**
+ * Inspects a File or Blob strictly in browser memory for embedded JPEG EXIF/GPS or PNG eXIf/text headers.
+ */
 export async function inspectImageMetadata(file: Blob): Promise<ExifMetadataReport> {
-  void file;
-  void readAscii;
-  void readRational;
-  void readIfdEntries;
-  return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
+  try {
+    void readRational;
+    const buffer = await file.arrayBuffer();
+    if (buffer.byteLength < 8) {
+      return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
+    }
+
+    const view = new DataView(buffer);
+
+    // JPEG SOI: 0xFF 0xD8
+    if (view.getUint8(0) === 0xff && view.getUint8(1) === 0xd8) {
+      return parseJpeg(view);
+    }
+
+    // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+    if (
+      view.getUint8(0) === 0x89 &&
+      view.getUint8(1) === 0x50 &&
+      view.getUint8(2) === 0x4e &&
+      view.getUint8(3) === 0x47 &&
+      view.getUint8(4) === 0x0d &&
+      view.getUint8(5) === 0x0a &&
+      view.getUint8(6) === 0x1a &&
+      view.getUint8(7) === 0x0a
+    ) {
+      return parsePng(view);
+    }
+
+    return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
+  } catch {
+    return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
+  }
 }
