@@ -71,6 +71,19 @@ function readRational(
   return num / den;
 }
 
+function readGpsDms(
+  view: DataView,
+  offset: number,
+  littleEndian: boolean
+): number | null {
+  const deg = readRational(view, offset, littleEndian);
+  const min = readRational(view, offset + 8, littleEndian);
+  const sec = readRational(view, offset + 16, littleEndian);
+  if (deg === null || min === null || sec === null) return null;
+  const decimal = deg + min / 60 + sec / 3600;
+  return Number.isFinite(decimal) ? decimal : null;
+}
+
 interface ParsedIfdResult {
   tags: Array<{
     tag: number;
@@ -159,6 +172,7 @@ function parseTiffBlock(
   let dateTime = '';
   let dateTimeOriginal = '';
   let exifIfdRelOffset: number | null = null;
+  let gpsIfdRelOffset: number | null = null;
 
   for (const entry of ifd0.tags) {
     if (entry.valueOffset === null) continue;
@@ -200,6 +214,11 @@ function parseTiffBlock(
         rawTags.add('ExifIFD');
         break;
       }
+      case 0x8825: {
+        gpsIfdRelOffset = view.getUint32(entry.valueOffset, littleEndian);
+        rawTags.add('GPSIFD');
+        break;
+      }
       default:
         break;
     }
@@ -232,6 +251,96 @@ function parseTiffBlock(
     }
   }
 
+  let latRef = 'N';
+  let lngRef = 'E';
+  let latVal: number | null = null;
+  let lngVal: number | null = null;
+  let hasGpsTag = false;
+
+  if (gpsIfdRelOffset !== null) {
+    const gpsIfd = readIfdEntries(view, tiffStart, gpsIfdRelOffset, littleEndian, visited);
+    if (gpsIfd) {
+      for (const entry of gpsIfd.tags) {
+        if (entry.valueOffset === null) continue;
+        switch (entry.tag) {
+          case 0x0001: {
+            const val = readAscii(view, entry.valueOffset, entry.count).toUpperCase();
+            if (val === 'N' || val === 'S') {
+              latRef = val;
+              rawTags.add('GPSLatitudeRef');
+            }
+            break;
+          }
+          case 0x0002: {
+            if (entry.count >= 3) {
+              const parsed = readGpsDms(view, entry.valueOffset, littleEndian);
+              if (parsed !== null) {
+                latVal = parsed;
+                hasGpsTag = true;
+                rawTags.add('GPSLatitude');
+              }
+            }
+            break;
+          }
+          case 0x0003: {
+            const val = readAscii(view, entry.valueOffset, entry.count).toUpperCase();
+            if (val === 'E' || val === 'W') {
+              lngRef = val;
+              rawTags.add('GPSLongitudeRef');
+            }
+            break;
+          }
+          case 0x0004: {
+            if (entry.count >= 3) {
+              const parsed = readGpsDms(view, entry.valueOffset, littleEndian);
+              if (parsed !== null) {
+                lngVal = parsed;
+                hasGpsTag = true;
+                rawTags.add('GPSLongitude');
+              }
+            }
+            break;
+          }
+          case 0x0006: {
+            const alt = readRational(view, entry.valueOffset, littleEndian);
+            if (alt !== null) {
+              hasGpsTag = true;
+              rawTags.add(`GPSAltitude (${Math.round(alt)}m)`);
+            }
+            break;
+          }
+          case 0x001d: {
+            const gpsDate = readAscii(view, entry.valueOffset, entry.count);
+            if (gpsDate) {
+              hasGpsTag = true;
+              rawTags.add('GPSDateStamp');
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      }
+    }
+  }
+
+  let gpsCoords: ExifGpsCoords | undefined;
+  if (latVal !== null && lngVal !== null) {
+    const signedLat = latRef === 'S' ? -Math.abs(latVal) : Math.abs(latVal);
+    const signedLng = lngRef === 'W' ? -Math.abs(lngVal) : Math.abs(lngVal);
+    if (
+      signedLat >= -90 &&
+      signedLat <= 90 &&
+      signedLng >= -180 &&
+      signedLng <= 180
+    ) {
+      gpsCoords = {
+        lat: Number(signedLat.toFixed(6)),
+        lng: Number(signedLng.toFixed(6)),
+      };
+    }
+  }
+
   let deviceModel: string | undefined;
   if (make && model) {
     deviceModel = model.toLowerCase().startsWith(make.toLowerCase())
@@ -242,12 +351,14 @@ function parseTiffBlock(
   }
 
   const capturedAt = dateTimeOriginal || dateTime || undefined;
+  const hasGps = Boolean(gpsCoords) || hasGpsTag;
   const hasMetadata =
-    Boolean(deviceModel) || Boolean(capturedAt) || Boolean(software) || rawTags.size > 0;
+    hasGps || Boolean(deviceModel) || Boolean(capturedAt) || Boolean(software) || rawTags.size > 0;
 
   return {
     hasMetadata,
-    hasGps: false,
+    hasGps,
+    gpsCoords,
     deviceModel,
     capturedAt,
   };
@@ -391,7 +502,6 @@ function parsePng(view: DataView): ExifMetadataReport {
  */
 export async function inspectImageMetadata(file: Blob): Promise<ExifMetadataReport> {
   try {
-    void readRational;
     const buffer = await file.arrayBuffer();
     if (buffer.byteLength < 8) {
       return { hasMetadata: false, hasGps: false, rawTagsFound: [] };
