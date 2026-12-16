@@ -1,0 +1,15 @@
+SafeShare Windows Setup Notes
+=============================
+
+1. Backend Dependencies (Windows / Python 3.12)
+   - `backend/requirements.txt` lists `winocr>=1.0.0; sys_platform == "win32"`,
+     which may fail resolution on PyPI (latest available `winocr` is `0.0.15`).
+   - `backend/app/ai/ocr_service.py` already falls back gracefully when `winocr`
+     is not installed, and the primary Vision AI flow uses OpenAI/Gemini APIs.
+   - Installing the remaining entries in `backend/requirements.txt` allows the
+     FastAPI backend (`app.main:app`) to start normally.
+
+2. Frontend Prerequisites
+   - Requires Node.js 18+ and npm.
+   - Run `npm --prefix frontend install` and verify with
+     `npm --prefix frontend run build`.
