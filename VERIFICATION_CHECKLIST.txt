@@ -1,0 +1,19 @@
+SafeShare Local Verification Checklist
+======================================
+
+1. Environment Configuration (.env)
+   - Confirm .env exists at the repository root (copied from .env.example).
+   - Set OPENAI_API_KEY and/or GEMINI_API_KEY, plus SECRET_KEY.
+   - Optionally set SERPAPI_API_KEY for online exposure checks.
+
+2. Backend Health & API Docs
+   - Start local servers with `python run_safeshare.py`.
+   - Verify backend health endpoint: http://127.0.0.1:8000/health
+   - Verify Swagger UI loads: http://127.0.0.1:8000/docs
+
+3. Frontend UI & Production Build
+   - Verify Vite dev server loads: http://localhost:5173
+   - If using GEMINI_API_KEY without OPENAI_API_KEY, open Settings in the
+     top-right navbar and toggle "Gemini fallback" ON before uploading.
+   - Verify production TypeScript and bundle build:
+     `npm --prefix frontend run build`
